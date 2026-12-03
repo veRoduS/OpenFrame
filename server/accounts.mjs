@@ -82,6 +82,28 @@ export function createAccounts(db) {
   );
   const context = new AsyncLocalStorage();
   const userById = (id) => db.prepare('SELECT * FROM users WHERE id=?').get(id);
+  // Active stores a regular user belongs to: direct membership in the store's
+  // access group or any group beneath it (the same rule as siteMember).
+  function userStores(user) {
+    if (user.role === 'admin' || user.disabled) return [];
+    return db
+      .prepare(
+        `SELECT s.id AS siteId, s.siteNumber, s.name, s.accessGroupId AS groupId
+         FROM sites s
+         WHERE s.archivedAt IS NULL AND s.accessGroupId IS NOT NULL
+           AND EXISTS (SELECT 1 FROM groups WHERE id=s.accessGroupId)
+           AND EXISTS (
+             WITH RECURSIVE audience(id) AS (SELECT s.accessGroupId UNION SELECT g.id FROM groups g JOIN audience a ON g.parentId=a.id)
+             SELECT 1 FROM memberships m WHERE m.userId=? AND m.groupId IN (SELECT id FROM audience))
+         ORDER BY s.siteNumber, s.id`,
+      )
+      .all(user.id)
+      .map((row) => ({
+        siteId: row.siteId,
+        groupId: row.groupId,
+        label: `${row.siteNumber} \u00b7 ${row.name}`,
+      }));
+  }
   function homePreference(user) {
     if (user.role !== 'admin' || user.username === 'admin') return null;
     const saved = db
@@ -114,11 +136,13 @@ export function createAccounts(db) {
   const groupAdmin = (user, id) =>
     user.role === 'admin' ||
     !!db
-      .prepare(`
+      .prepare(
+        `
       WITH RECURSIVE managed(id) AS (
         SELECT groupId FROM memberships WHERE userId=? AND role='admin'
         UNION SELECT g.id FROM groups g JOIN managed m ON g.parentId=m.id
-      ) SELECT 1 FROM managed WHERE id=?`)
+      ) SELECT 1 FROM managed WHERE id=?`,
+      )
       .get(user.id, id);
   const member = (user, id) =>
     !!db
@@ -129,22 +153,26 @@ export function createAccounts(db) {
     !user.disabled &&
     (user.role === 'admin' ||
       !!db
-        .prepare(`
+        .prepare(
+          `
       ${descendants}
       SELECT 1 FROM resource_access a WHERE a.kind=? AND a.id=? AND (
         a.ownerId=? OR EXISTS (SELECT 1 FROM resource_grants g
           WHERE g.kind=a.kind AND g.id=a.id AND
           (g.userId=? OR g.groupId IN (SELECT id FROM effective_groups))))
-    `)
+    `,
+        )
         .get(user.id, kind, id, user.id, user.id));
   const legacyGroupCan = (groupId, kind, id) =>
     !!db
-      .prepare(`
+      .prepare(
+        `
     WITH RECURSIVE audience(id) AS (
       SELECT id FROM groups WHERE id=?
       UNION SELECT g.id FROM groups g JOIN audience a ON g.parentId=a.id
     ) SELECT 1 FROM resource_grants WHERE kind=? AND id=? AND groupId IN (SELECT id FROM audience)
-  `)
+  `,
+      )
       .get(groupId, kind, id);
   const libraryKinds = new Set([
     'slide',
@@ -465,7 +493,13 @@ export function createAccounts(db) {
       res.json({
         setup: !db.prepare('SELECT id FROM users LIMIT 1').get(),
         authenticated: !!user,
-        user: user ? { ...publicUser(user), home: homePreference(user) } : null,
+        user: user
+          ? {
+              ...publicUser(user),
+              home: homePreference(user),
+              stores: userStores(user),
+            }
+          : null,
       });
     });
     app.post('/api/setup', rateLimit, (req, res) => {

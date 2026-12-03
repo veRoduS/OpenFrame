@@ -38,6 +38,7 @@ import {
 
 export type User = {
   home?: { siteId: string | null; groupId: string; label: string } | null;
+  stores?: { siteId: string; groupId: string; label: string }[];
   id: string;
   username: string;
   name: string;
@@ -55,6 +56,13 @@ type Group = {
     accountRole?: string;
     directRole?: string | null;
   })[];
+};
+export type StoreOption = {
+  id: string;
+  siteNumber: string;
+  name: string;
+  archivedAt?: string | null;
+  accessGroupId?: string | null;
 };
 type Resource = { kind: string; id: string; name: string };
 const fields = (event: SyntheticEvent<HTMLFormElement>) => {
@@ -203,9 +211,11 @@ export function PasswordSettings({ user }: { user: User }) {
 export function Accounts({
   user,
   refresh,
+  sites = [],
 }: {
   user: User;
   refresh: () => Promise<void>;
+  sites?: StoreOption[];
 }) {
   const [dragged, setDragged] = useState<{
     type: 'group';
@@ -853,6 +863,7 @@ export function Accounts({
         selected={selectedUser}
         currentUser={user}
         groups={groups}
+        sites={sites}
         onClose={() => setSelectedUser(null)}
         onDelete={(account) => {
           setSelectedUser(null);
@@ -921,6 +932,7 @@ function UserAccessDialog({
   selected,
   currentUser,
   groups,
+  sites,
   onClose,
   onChanged,
   onDelete,
@@ -928,6 +940,7 @@ function UserAccessDialog({
   selected: User | null;
   currentUser: User;
   groups: Group[];
+  sites: StoreOption[];
   onClose: () => void;
   onChanged: () => Promise<void>;
   onDelete: (account: User) => void;
@@ -1002,6 +1015,7 @@ function UserAccessDialog({
             >
               <TabsTrigger value="account">Account</TabsTrigger>
               <TabsTrigger value="groups">Groups</TabsTrigger>
+              <TabsTrigger value="stores">Stores</TabsTrigger>
               <TabsTrigger value="content">Content</TabsTrigger>
             </TabsList>
             <TabsContent value="account" className="user-access-panel">
@@ -1129,6 +1143,76 @@ function UserAccessDialog({
                   </div>
                 );
               })}
+            </TabsContent>
+            <TabsContent value="stores" className="user-access-panel">
+              <h3>Store access</h3>
+              <p className="muted">
+                Tick every store this person works in. This adds or removes
+                their direct membership in the store&apos;s access group. Users
+                with two or more stores get a store selector at the bottom left
+                of the sidebar.
+              </p>
+              {account.role === 'admin' && (
+                <p className="muted">
+                  Admins already have access to every store; use Home mode for a
+                  focused view.
+                </p>
+              )}
+              {!sites.filter((site) => !site.archivedAt).length && (
+                <p className="account-empty">No stores yet.</p>
+              )}
+              {sites
+                .filter((site) => !site.archivedAt)
+                .map((site) => {
+                  const group = groups.find(
+                    (item) => item.id === site.accessGroupId,
+                  );
+                  const direct = group?.members.find(
+                    (person) => person.id === account.id,
+                  )?.directRole;
+                  return (
+                    <div className="account-row" key={site.id}>
+                      <div>
+                        <strong>
+                          {site.siteNumber} · {site.name}
+                        </strong>
+                        <span>
+                          {group
+                            ? `Access group: ${group.name}${
+                                direct === 'admin' ? ' · Group admin' : ''
+                              }`
+                            : 'Set an access group under Settings → Data feeds → Sites first'}
+                        </span>
+                      </div>
+                      <label className="account-actions">
+                        <input
+                          type="checkbox"
+                          aria-label={`Access to store ${site.siteNumber} ${site.name}`}
+                          checked={!!direct}
+                          disabled={
+                            busy ||
+                            !!account.disabled ||
+                            !group ||
+                            account.role === 'admin'
+                          }
+                          onChange={(event) => {
+                            const role = event.target.checked
+                              ? 'member'
+                              : 'remove';
+                            void change(async () => {
+                              await api(
+                                `/api/groups/${group!.id}/members/${account.id}`,
+                                'PUT',
+                                { role },
+                              );
+                            });
+                          }}
+                        />
+                        Assigned
+                      </label>
+                    </div>
+                  );
+                })}
             </TabsContent>
             <TabsContent value="content" className="user-access-panel">
               <div className="user-content-filters">

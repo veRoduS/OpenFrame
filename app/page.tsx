@@ -3,6 +3,7 @@ import { BulkSlideAccessDialog } from './bulk-slide-access';
 import { AuditHistory } from './audit-history';
 import { HomeFocusSettings } from './home-focus-settings';
 import { focusHomeLibrary } from './home-focus';
+import { StoreSwitcher } from './store-switcher';
 import { SiteTransfer } from './site-transfer';
 import { useSiteFilter, clearSiteFilters } from './hooks/use-site-filter';
 import { ANDROID_GITHUB_APK } from '../server/android-release-config.mjs';
@@ -294,7 +295,30 @@ export default function App() {
         : null,
     [eligibleHome, homeSite, fullLibrary.groups],
   );
-  const focusedHome = home && !adminMode ? home : null;
+  const userStores = useMemo(
+    () => (auth?.user?.role === 'user' ? auth.user.stores || [] : []),
+    [auth?.user],
+  );
+  const [storeId, setStoreId] = useState('');
+  const storeUserId = auth?.user?.id;
+  useEffect(() => {
+    let saved = '';
+    try {
+      saved = localStorage.getItem(`openframe.store.${storeUserId}`) || '';
+    } catch {
+      /* Storage is optional. */
+    }
+    setStoreId(userStores.some((store) => store.siteId === saved) ? saved : '');
+  }, [storeUserId, userStores]);
+  const selectedStore =
+    userStores.length > 1
+      ? userStores.find((store) => store.siteId === storeId) || null
+      : null;
+  const focusedHome = useMemo(
+    () =>
+      selectedStore ? { ...selectedStore } : home && !adminMode ? home : null,
+    [selectedStore, home, adminMode],
+  );
   const adminControls = auth?.user?.role === 'admin' && !focusedHome;
   const library = useMemo(
     () =>
@@ -1156,6 +1180,27 @@ export default function App() {
                   <LogOut size={17} />
                 </IconButton>
               </div>
+              <StoreSwitcher
+                stores={userStores}
+                value={selectedStore?.siteId || ''}
+                onChange={(next) => {
+                  setStoreId(next);
+                  try {
+                    localStorage.setItem(
+                      `openframe.store.${auth.user!.id}`,
+                      next,
+                    );
+                  } catch {
+                    /* Storage is optional. */
+                  }
+                  setFilters({
+                    slides: { ...clearLibraryFilter },
+                    playlists: { ...clearLibraryFilter },
+                    devices: { ...clearLibraryFilter },
+                  });
+                  setScreenSite('');
+                }}
+              />
               {auth.user && (
                 <HomeFocusSettings
                   user={{ ...auth.user, home }}
@@ -1373,7 +1418,11 @@ export default function App() {
               {libraryState === 'ready' && (
                 <>
                   {view === 'accounts' && adminControls && auth.user && (
-                    <Accounts user={auth.user} refresh={refresh} />
+                    <Accounts
+                      user={auth.user}
+                      refresh={refresh}
+                      sites={fullLibrary.sites}
+                    />
                   )}
                   {view === 'password' && auth.user && (
                     <PasswordSettings user={auth.user} />

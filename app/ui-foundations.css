@@ -936,3 +936,11 @@ button[data-variant='destructive']:hover:not(:disabled) {
     grid-template-columns: 1fr;
   }
 }
+.store-switcher label {
+  display: grid;
+  gap: 4px;
+}
+.store-switcher select {
+  width: 100%;
+  min-width: 0;
+}

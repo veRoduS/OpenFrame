@@ -95,3 +95,11 @@ The sidebar footer shows the signed-in name beside the version and sign-out cont
 Folders on Slides, Playlists, and Media are shared navigation metadata: all signed-in users can see every folder and its nesting, but only global admins can create, edit, reparent, delete, or manage access to folders. Legacy folder owners and Edit recipients no longer have folder management permission. Users can move their editable content into any existing folder; private and inherited read-only contents stay protected. No existing folder, content record, or grant is deleted by this policy change.
 
 Admins other than the built-in `admin` account can optionally choose a [home store/group](home-workspace.md) and switch between Home and Admin modes. Leaving the preference unset preserves the current workspace.
+
+## Multiple stores per user
+
+A store's access is its **access group** (set under Settings → Data feeds → Sites). To let someone work in several stores, open their entry under **Users**, choose the **Stores** tab and tick each store. This adds or removes their direct membership in that store's access group, exactly like the **Groups** tab, and changing it never alters their other groups or content grants. Admins already see every store and use [Home mode](home-workspace.md) instead.
+
+A regular user assigned to two or more stores sees a **Store** selector at the bottom left of the sidebar, where admins see the Home/Admin switch. **All my stores** shows everything they can access; choosing one store focuses slides, playlists, screens and data feeds on it (plus shared ancestor templates), and new slides/playlists are managed by that store's group. The choice is remembered per user in the current browser. Users with one store or none see no selector and no change.
+
+`GET /api/auth` includes `user.stores` (`siteId`, `groupId`, `label`) for regular users: active stores whose access group, or an ancestor of one of their groups, they belong to. The selector is a view preference only; server authorization is unchanged.

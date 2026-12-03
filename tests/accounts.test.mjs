@@ -316,6 +316,48 @@ async function fixture(t) {
   return { ...instance, client, admin, user };
 }
 
+void test('auth lists every active store a regular user belongs to', async (t) => {
+  const { admin, user } = await fixture(t);
+  const person = await user('multi-store-user');
+  const stores = [];
+  for (const [number, name] of [
+    ['101', 'North'],
+    ['102', 'South'],
+    ['103', 'West'],
+  ]) {
+    const group = (await admin('/api/groups', 'POST', { name: `${name} team` }))
+      .data;
+    const site = (
+      await admin('/api/sites', 'POST', {
+        siteNumber: number,
+        name,
+        accessGroupId: group.id,
+      })
+    ).data;
+    stores.push({ group, site });
+  }
+  assert.deepEqual((await person.call('/api/auth')).data.user.stores, []);
+  for (const { group } of stores.slice(0, 2))
+    await admin(`/api/groups/${group.id}/members/${person.user.id}`, 'PUT', {
+      role: 'member',
+    });
+  assert.deepEqual(
+    (await person.call('/api/auth')).data.user.stores.map((s) => s.siteId),
+    [stores[0].site.id, stores[1].site.id],
+  );
+  await admin(
+    `/api/groups/${stores[0].group.id}/members/${person.user.id}`,
+    'PUT',
+    {
+      role: 'remove',
+    },
+  );
+  assert.deepEqual(
+    (await person.call('/api/auth')).data.user.stores.map((s) => s.label),
+    ['102 \u00b7 South'],
+  );
+});
+
 void test('optional home preferences belong to each non-built-in admin and never change account permissions', async (t) => {
   const { admin, user, client, db } = await fixture(t);
   const first = await user('home-admin');
@@ -2234,7 +2276,17 @@ void test('slide managers may share up to parent groups without gaining unrelate
       ...slide,
       name: 'Share upward',
       managingGroupId: child.id,
-      layers: [{ id: randomUUID(), type: 'image', x: 0, y: 0, width: 100, height: 100, assetId: photo.id }],
+      layers: [
+        {
+          id: randomUUID(),
+          type: 'image',
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+          assetId: photo.id,
+        },
+      ],
     })
   ).data;
   assert.equal(
