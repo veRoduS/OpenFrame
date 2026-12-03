@@ -2,6 +2,7 @@ import { siteContentIds } from './site-content.mjs';
 import { BulkSlideAccessDialog } from './bulk-slide-access';
 import { AuditHistory } from './audit-history';
 import { SlideHistoryDialog } from './slide-history';
+import { PptxImport } from './pptx-import';
 import { HomeFocusSettings } from './home-focus-settings';
 import { focusHomeLibrary } from './home-focus';
 import { StoreSwitcher } from './store-switcher';
@@ -1298,6 +1299,15 @@ export default function App() {
                       <History size={18} />
                       History
                     </button>
+                  )}
+                  {view === 'slides' && (
+                    <PptxImport
+                      disabled={busy}
+                      managingGroupId={focusedHome?.groupId}
+                      onImported={async () => {
+                        await refresh();
+                      }}
+                    />
                   )}
                   {view === 'slides' && (
                     <button

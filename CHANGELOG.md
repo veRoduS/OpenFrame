@@ -2,6 +2,10 @@
 
 Versions follow the project's [milestone policy](docs/releases.md), not feature-based SemVer increments. Entries are local development history unless identified by a published Git tag/release. No historical release dates or GitHub publications are implied.
 
+## [0.34.3] - 2026-12-03
+
+- Add Import PowerPoint on Slides to turn .pptx files (including Canva exports) into editable slides
+
 ## [0.34.2] - 2026-12-03
 
 - Add admin slide history showing who created, edited, shared, deleted and added or removed slides from playlists
