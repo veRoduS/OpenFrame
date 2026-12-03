@@ -2,6 +2,10 @@
 
 Versions follow the project's [milestone policy](docs/releases.md), not feature-based SemVer increments. Entries are local development history unless identified by a published Git tag/release. No historical release dates or GitHub publications are implied.
 
+## [0.35.5] - 2026-12-03
+
+- Home workspace picker merges stores and groups into one tree
+
 ## [0.35.4] - 2026-12-03
 
 - Imported PowerPoint pictures inherit their slide's access, stay out of every Media library except an admin-only Imported images folder (with a link to the slide), and are deleted with the slide
