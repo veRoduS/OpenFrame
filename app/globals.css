@@ -2838,3 +2838,21 @@ input[type='color'] {
   font-size: 12px;
   padding: 8px;
 }
+.heading-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+@media (max-width: 640px) {
+  .page-heading {
+    flex-wrap: wrap;
+  }
+  .heading-actions {
+    gap: 8px;
+    min-width: 0;
+    justify-content: flex-start;
+  }
+  .heading-actions > button {
+    font-size: 12px;
+    padding: 9px;
+  }
+}
