@@ -194,6 +194,8 @@ export const assetBatchSchema = z
       .transform((ids) => [...new Set(ids)]),
     action: z.enum(['update', 'delete']).default('update'),
     folderId: id.nullable().optional(),
+    // Hide from (or return to) the Media library; hidden media stays usable.
+    hidden: z.boolean().optional(),
     addTags: tagsSchema.default([]),
     removeTags: tagsSchema.default([]),
   })

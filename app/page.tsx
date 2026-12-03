@@ -1144,7 +1144,7 @@ export default function App() {
                           key === 'password'
                             ? ''
                             : key === 'media'
-                              ? library.assets.length
+                              ? library.assets.filter((a) => !a.hidden).length
                               : library[key]?.length || 0}
                         </span>
                       </WorkspaceNavigationButton>

@@ -2,6 +2,10 @@
 
 Versions follow the project's [milestone policy](docs/releases.md), not feature-based SemVer increments. Entries are local development history unless identified by a published Git tag/release. No historical release dates or GitHub publications are implied.
 
+## [0.35.3] - 2026-12-03
+
+- Imported PowerPoint pictures are now public but hidden: they stay out of the Media library, picker and counts, with an admin toggle and bulk Hide/Show
+
 ## [0.35.2] - 2026-12-03
 
 - Add a bottom-right resize handle to text boxes and tidy the Text toolbar (icons, grouping, no wrapping)

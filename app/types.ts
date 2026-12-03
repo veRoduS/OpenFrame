@@ -204,6 +204,8 @@ export function playlistDuration(playlist: Playlist) {
   );
 }
 export type Asset = {
+  // Imported slide images: usable in slides but kept out of the Media list.
+  hidden?: boolean;
   accessTags?: AccessTag[];
   id: string;
   name: string;

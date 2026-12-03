@@ -169,6 +169,53 @@ void test('POST /api/slides/import-pptx creates editable slides and media, and n
   ).json();
   assert.equal(library.slides.length, 1);
   assert.equal(library.assets.length, 1);
+  // Imported images are hidden from the media list but readable by everyone.
+  assert.equal(library.assets[0].hidden, true);
+  const invitation = (
+    await (
+      await fetch(`${origin}/api/users`, {
+        method: 'POST',
+        headers: { cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: 'other-viewer',
+          name: 'Other Viewer',
+        }),
+      })
+    ).json()
+  ).invitation;
+  const activated = await fetch(`${origin}/api/activate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token: invitation,
+      password: 'other-viewer-password',
+    }),
+  });
+  const otherCookie = activated.headers.get('set-cookie').split(';')[0];
+  const otherLibrary = await (
+    await fetch(`${origin}/api/library`, { headers: { cookie: otherCookie } })
+  ).json();
+  const seen = otherLibrary.assets.find((a) => a.id === library.assets[0].id);
+  assert.ok(seen, 'another user can resolve the hidden image');
+  assert.equal(seen.hidden, true);
+  assert.equal(seen.readOnly, true);
+  assert.equal(
+    (await fetch(origin + seen.url, { headers: { cookie: otherCookie } }))
+      .status,
+    200,
+  );
+  const toggle = (hidden) =>
+    fetch(`${origin}/api/assets/batch`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: [seen.id], hidden }),
+    });
+  assert.equal((await toggle(false)).status, 200);
+  const shown = await (
+    await fetch(`${origin}/api/library`, { headers: { cookie } })
+  ).json();
+  assert.notEqual(shown.assets[0].hidden, true);
+  assert.equal((await toggle(true)).status, 200);
   const bad = await fetch(`${origin}/api/slides/import-pptx`, {
     method: 'POST',
     headers: { cookie },

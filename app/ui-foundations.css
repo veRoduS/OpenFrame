@@ -985,3 +985,14 @@ button[data-variant='destructive']:hover:not(:disabled) {
   color: #586b5f;
   font-size: 12px;
 }
+
+.media-hidden-toggle {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+.media-hidden-toggle button[aria-pressed='true'] {
+  background: #e3f1e8;
+  border-color: #216c49;
+  color: #17613d;
+}

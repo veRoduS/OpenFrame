@@ -1183,6 +1183,7 @@ export function createApp({
                   `${deckName} – ${path.posix.basename(part)}`,
                   folderId,
                   [],
+                  { hidden: true, source: 'pptx' },
                 );
                 created.push(stored);
                 assetId = stored.id;
@@ -2168,7 +2169,13 @@ export function createApp({
     }
     res.json({ ok: true });
   });
-  async function storeImageAsset(input, originalName, folderId, slideGrants) {
+  async function storeImageAsset(
+    input,
+    originalName,
+    folderId,
+    slideGrants,
+    options = {},
+  ) {
     let buffer, info;
     try {
       const source = sharp(input, {
@@ -2216,6 +2223,7 @@ export function createApp({
           tags: [],
           folderId,
           createdAt: new Date().toISOString(),
+          ...(options.hidden ? { hidden: true, source: options.source } : {}),
         });
         for (const grant of slideGrants)
           db.prepare(
@@ -2347,6 +2355,9 @@ export function createApp({
     const updated = assets.map((a) => ({
       ...a,
       ...(patch.folderId !== undefined ? { folderId: patch.folderId } : {}),
+      ...(patch.hidden !== undefined
+        ? { hidden: patch.hidden || undefined }
+        : {}),
       tags: [...new Set([...a.tags, ...patch.addTags])].filter(
         (t) => !patch.removeTags.includes(t),
       ),

@@ -47,7 +47,7 @@ import { ManageAccessButton } from './resource-access';
 
 type FormMode = 'folder' | 'rename-folder' | 'asset' | 'move' | 'tags' | null;
 export function MediaLibrary({
-  assets,
+  assets: allAssets,
   groups = [],
   sites,
   siteValue = '',
@@ -77,6 +77,11 @@ export function MediaLibrary({
   onManageAccess?: (asset: Asset) => void;
   shareWithSlideId?: string;
 }) {
+  // Imported slide images are hidden from the library unless asked for.
+  const [showHidden, setShowHidden] = useState(false);
+  const hiddenCount = allAssets.filter((a) => a.hidden).length;
+  const assets =
+    showHidden && !onPick ? allAssets : allAssets.filter((a) => !a.hidden);
   const [draggedAssets, setDraggedAssets] = useState<string[]>([]);
   const [draggedFolder, setDraggedFolder] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -359,6 +364,24 @@ export function MediaLibrary({
     await onRefresh();
     setDeleting(null);
     setNotice('Deleted');
+  }
+  async function setHidden(hidden: boolean) {
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/assets/batch', 'POST', { ids: selection, hidden });
+      setSelected(new Set());
+      await onRefresh();
+      setNotice(
+        hidden
+          ? 'Hidden from the media list. Slides still use them.'
+          : 'Shown in the media list',
+      );
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
   const titles = {
     folder: 'New folder',
@@ -697,6 +720,22 @@ export function MediaLibrary({
               </>
             )}
           </div>
+          {!onPick && hiddenCount > 0 && (
+            <div className="media-hidden-toggle">
+              <button
+                aria-pressed={showHidden}
+                title="Images created by importing a PowerPoint are hidden from this list but still work in slides"
+                onClick={() => {
+                  setShowHidden(!showHidden);
+                  setSelected(new Set());
+                }}
+              >
+                {showHidden
+                  ? `Hide ${hiddenCount} imported images`
+                  : `Show ${hiddenCount} imported images`}
+              </button>
+            </div>
+          )}
           {!onPick && (
             <div className="media-selection-bar">
               <label htmlFor="select-visible-media">
@@ -743,6 +782,23 @@ export function MediaLibrary({
                     <Tags size={16} />
                     Tags
                   </button>
+                  {selection.every(
+                    (id) => allAssets.find((a) => a.id === id)?.hidden,
+                  ) ? (
+                    <button
+                      disabled={busy}
+                      onClick={() => void setHidden(false)}
+                    >
+                      Show in library
+                    </button>
+                  ) : (
+                    <button
+                      disabled={busy}
+                      onClick={() => void setHidden(true)}
+                    >
+                      Hide from library
+                    </button>
+                  )}
                   <Tool
                     label="Delete selected media"
                     disabled={busy}
