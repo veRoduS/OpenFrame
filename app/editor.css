@@ -254,7 +254,97 @@
   background: #dce8fa;
   border-color: #6789bf;
 }
+/* Text tools: compact, evenly sized controls that never wrap. */
+.editor-ribbon fieldset {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.editor-ribbon button {
+  white-space: nowrap;
+}
+.editor-ribbon .ribbon-size {
+  width: 64px;
+  text-align: center;
+  padding: 8px 6px;
+}
+.editor-ribbon .ribbon-auto {
+  min-width: 72px;
+}
+.editor-ribbon .ribbon-spacing {
+  width: 132px;
+  max-width: none;
+}
+.editor-ribbon fieldset.ribbon-group {
+  display: inline-flex;
+  gap: 0;
+  padding: 0;
+  margin: 0;
+  border: 1px solid #c9d3cc;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #fff;
+}
+.editor-ribbon .ribbon-group .ribbon-icon {
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid #e0e6e1;
+}
+.editor-ribbon .ribbon-group .ribbon-icon:last-child {
+  border-right: 0;
+}
+.editor-ribbon .ribbon-icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+.editor-ribbon .ribbon-group .ribbon-icon[aria-pressed='true'] {
+  background: #dce8fa;
+}
+.ribbon-color {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #c9d3cc;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+.ribbon-color:hover {
+  background: #eef3ef;
+}
+.ribbon-color-letter {
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 2px 2px;
+  border-bottom: 4px solid #000;
+}
+.editor-ribbon .ribbon-color input[type='color'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+}
+.ribbon-color:focus-within {
+  outline: 2px solid #477bbf;
+  outline-offset: 1px;
+}
+/* Keep all text tools on one line when there is room; otherwise take a row. */
+.editor-ribbon .ribbon-text {
+  min-width: min(100%, 810px);
+}
 @media (max-width: 767px) {
+  .editor-ribbon .ribbon-text {
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
   .editor-ribbon {
     flex-wrap: nowrap;
     overflow-x: auto;

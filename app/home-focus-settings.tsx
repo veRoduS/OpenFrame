@@ -103,29 +103,45 @@ export function HomeFocusSettings({
                 disabled={busy}
               >
                 <option value="">None — full workspace</option>
-                <optgroup label="Stores">
-                  {(library.sites || [])
-                    .filter((site) => !site.archivedAt)
-                    .map((site) => (
-                      <option
-                        key={site.id}
-                        value={`site:${site.id}`}
-                        disabled={!site.accessGroupId}
-                      >
-                        {site.siteNumber} · {site.name}
-                        {!site.accessGroupId
-                          ? ' (set an access group first)'
-                          : ''}
-                      </option>
-                    ))}
-                </optgroup>
-                <optgroup label="Groups">
-                  {orderedTree(library.groups || []).map(({ item, depth }) => (
-                    <option key={item.id} value={`group:${item.id}`}>
-                      {indentedName(item.name, depth)}
-                    </option>
-                  ))}
-                </optgroup>
+                {(() => {
+                  // One tree: a store is its access group, so it appears once,
+                  // in place, marked as a store.
+                  const sites = (library.sites || []).filter(
+                    (site) => !site.archivedAt,
+                  );
+                  const storeOf = new Map(
+                    sites.map((site) => [site.accessGroupId, site]),
+                  );
+                  const unassigned = sites.filter(
+                    (site) => !site.accessGroupId,
+                  );
+                  return (
+                    <>
+                      {orderedTree(library.groups || []).map(
+                        ({ item, depth }) => {
+                          const store = storeOf.get(item.id);
+                          return (
+                            <option
+                              key={item.id}
+                              value={
+                                store ? `site:${store.id}` : `group:${item.id}`
+                              }
+                            >
+                              {indentedName(item.name, depth)}
+                              {store ? ' (store)' : ''}
+                            </option>
+                          );
+                        },
+                      )}
+                      {unassigned.map((site) => (
+                        <option key={site.id} value="" disabled>
+                          {site.siteNumber} · {site.name} (set an access group
+                          first)
+                        </option>
+                      ))}
+                    </>
+                  );
+                })()}
               </select>
             </label>
             {error && (

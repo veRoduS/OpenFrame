@@ -85,6 +85,29 @@ try {
     .selectOption('portrait');
   await page.getByLabel('Toolbar font size', { exact: true }).fill('88');
   await page.getByRole('button', { name: 'Italic', exact: true }).click();
+  // A selected text box has a bottom-right corner handle that resizes it.
+  const textBox = page.locator('.slide-canvas.editable .slide-layer').first();
+  const corner = page.getByRole('button', {
+    name: 'Resize text bottom right',
+    exact: true,
+  });
+  await corner.waitFor();
+  const startSize = await textBox.boundingBox();
+  const handleBox = await corner.boundingBox();
+  await page.mouse.move(
+    handleBox.x + handleBox.width / 2,
+    handleBox.y + handleBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    handleBox.x + handleBox.width / 2 - 60,
+    handleBox.y + handleBox.height / 2 + 40,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+  const endSize = await textBox.boundingBox();
+  assert.ok(endSize.width < startSize.width - 20, 'text box shrinks in width');
+  assert.ok(endSize.height > startSize.height + 10, 'text box grows in height');
   // Text-field deletion must not remove a selected layer.
   const name = page.getByLabel('Slide name', { exact: true });
   await name.focus();

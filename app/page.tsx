@@ -1,7 +1,7 @@
 import { siteContentIds } from './site-content.mjs';
 import { BulkSlideAccessDialog } from './bulk-slide-access';
 import { AuditHistory } from './audit-history';
-import { SlideHistoryDialog } from './slide-history';
+import { HistoryDialog, type HistoryKind } from './history-dialog';
 import { PptxImport } from './pptx-import';
 import { HomeFocusSettings } from './home-focus-settings';
 import { focusHomeLibrary } from './home-focus';
@@ -395,11 +395,10 @@ export default function App() {
     }
   }, [screenLayout]);
   const [taggedSlide, setTaggedSlide] = useState<Slide | null>(null);
-  const [slideHistory, setSlideHistory] = useState<{
-    id: string;
-    name: string;
+  const [historyView, setHistoryView] = useState<{
+    kind: HistoryKind;
+    item: { id: string; name: string } | null;
   } | null>(null);
-  const [slideHistoryOpen, setSlideHistoryOpen] = useState(false);
   useEffect(() => {
     try {
       localStorage.setItem('openframe.slides.sort', slideSort);
@@ -1145,7 +1144,7 @@ export default function App() {
                           key === 'password'
                             ? ''
                             : key === 'media'
-                              ? library.assets.length
+                              ? library.assets.filter((a) => !a.hidden).length
                               : library[key]?.length || 0}
                         </span>
                       </WorkspaceNavigationButton>
@@ -1291,10 +1290,19 @@ export default function App() {
                 <div className="heading-actions">
                   {view === 'slides' && adminControls && (
                     <button
-                      onClick={() => {
-                        setSlideHistory(null);
-                        setSlideHistoryOpen(true);
-                      }}
+                      onClick={() =>
+                        setHistoryView({ kind: 'slide', item: null })
+                      }
+                    >
+                      <History size={18} />
+                      History
+                    </button>
+                  )}
+                  {view === 'playlists' && adminControls && (
+                    <button
+                      onClick={() =>
+                        setHistoryView({ kind: 'playlist', item: null })
+                      }
                     >
                       <History size={18} />
                       History
@@ -1353,6 +1361,14 @@ export default function App() {
                   )}
                   {view === 'devices' && adminControls && (
                     <>
+                      <button
+                        onClick={() =>
+                          setHistoryView({ kind: 'device', item: null })
+                        }
+                      >
+                        <History size={18} />
+                        History
+                      </button>
                       <button onClick={() => setSetupOpen(true)}>
                         <FileCog size={18} />
                         Screen setup
@@ -1663,13 +1679,15 @@ export default function App() {
                                     {adminControls && (
                                       <IconButton
                                         label={`History of ${slide.name}`}
-                                        onClick={() => {
-                                          setSlideHistory({
-                                            id: slide.id,
-                                            name: slide.name,
-                                          });
-                                          setSlideHistoryOpen(true);
-                                        }}
+                                        onClick={() =>
+                                          setHistoryView({
+                                            kind: 'slide',
+                                            item: {
+                                              id: slide.id,
+                                              name: slide.name,
+                                            },
+                                          })
+                                        }
                                       >
                                         <History size={16} />
                                       </IconButton>
@@ -1933,6 +1951,19 @@ export default function App() {
                                         <GitFork size={18} />
                                       </IconButton>
                                     )}
+                                    {adminControls && (
+                                      <IconButton
+                                        label={`History of ${p.name}`}
+                                        onClick={() =>
+                                          setHistoryView({
+                                            kind: 'playlist',
+                                            item: { id: p.id, name: p.name },
+                                          })
+                                        }
+                                      >
+                                        <History size={18} />
+                                      </IconButton>
+                                    )}
                                     <ManageAccessButton
                                       resourceName={p.name}
                                       tags={p.accessTags}
@@ -2098,6 +2129,12 @@ export default function App() {
                                 }, 'Site assigned. Waiting for the player to sync.')
                               }
                               canManage={adminControls}
+                              onHistory={() =>
+                                setHistoryView({
+                                  kind: 'device',
+                                  item: { id: d.id, name: d.name },
+                                })
+                              }
                               canApprove={!!d.canApprove}
                               playlists={library.playlists}
                               busy={busy}
@@ -2198,6 +2235,11 @@ export default function App() {
                     <MediaLibrary
                       isAdmin={adminControls}
                       assets={library.assets}
+                      slides={library.slides}
+                      onOpenSlide={(id) => {
+                        const slide = library.slides.find((s) => s.id === id);
+                        if (slide) setEditing(slide);
+                      }}
                       groups={groups}
                       sites={library.sites || []}
                       siteValue={mediaSite}
@@ -2529,10 +2571,11 @@ export default function App() {
               refresh={refresh}
             />
           )}
-          <SlideHistoryDialog
-            open={slideHistoryOpen}
-            slide={slideHistory}
-            onClose={() => setSlideHistoryOpen(false)}
+          <HistoryDialog
+            open={!!historyView}
+            kind={historyView?.kind || 'slide'}
+            item={historyView?.item || null}
+            onClose={() => setHistoryView(null)}
           />
           <SlideTagsDialog
             slide={taggedSlide}
@@ -2746,6 +2789,7 @@ function DeviceRow({
   onCommand,
   onDelete,
   onManageAccess,
+  onHistory,
   busy,
   canManage,
   canApprove,
@@ -2763,6 +2807,7 @@ function DeviceRow({
   onCommand: (type: 'refresh' | 'reboot') => void;
   onDelete: () => void;
   onManageAccess: () => void;
+  onHistory: () => void;
   busy: boolean;
 }) {
   const [assignSite, setAssignSite] = useState('');
@@ -2970,6 +3015,14 @@ function DeviceRow({
                 tags={device.accessTags}
                 onClick={onManageAccess}
               />
+              {canManage && (
+                <IconButton
+                  label={`History of ${device.name}`}
+                  onClick={onHistory}
+                >
+                  <History size={18} />
+                </IconButton>
+              )}
               <IconButton
                 label="Refresh content"
                 disabled={busy}
@@ -3591,7 +3644,10 @@ function Editor({
             </select>
           </fieldset>
           {current?.type === 'text' && (
-            <fieldset disabled={current.lockMode === 'full'}>
+            <fieldset
+              className="ribbon-text"
+              disabled={current.lockMode === 'full'}
+            >
               <legend>Text</legend>
               <select
                 aria-label="Toolbar font"
@@ -3622,14 +3678,8 @@ function Editor({
                   </option>
                 ))}
               </select>
-              <button
-                aria-label="Fit text to box"
-                aria-pressed={!!current.autoSize}
-                onClick={() => patchLayer({ autoSize: !current.autoSize })}
-              >
-                Auto fit
-              </button>
               <input
+                className="ribbon-size"
                 aria-label="Toolbar font size"
                 title="Font size"
                 type="number"
@@ -3645,52 +3695,91 @@ function Editor({
                 }
               />
               <button
-                aria-label="Toolbar bold"
-                aria-pressed={current.bold}
-                onClick={() => patchLayer({ bold: !current.bold })}
+                className="ribbon-auto"
+                aria-label="Fit text to box"
+                title="Shrink or grow the text to fill the box"
+                aria-pressed={!!current.autoSize}
+                onClick={() => patchLayer({ autoSize: !current.autoSize })}
               >
-                <b>B</b>
+                Auto fit
               </button>
-              <button
-                aria-label="Italic"
-                aria-pressed={!!current.italic}
-                onClick={() => patchLayer({ italic: !current.italic })}
-              >
-                <i>I</i>
-              </button>
-              <button
-                aria-label="Underline"
-                aria-pressed={!!current.underline}
-                onClick={() => patchLayer({ underline: !current.underline })}
-              >
-                <u>U</u>
-              </button>
+              <fieldset className="ribbon-group" aria-label="Text style">
+                <button
+                  className="ribbon-icon"
+                  aria-label="Toolbar bold"
+                  title="Bold"
+                  aria-pressed={current.bold}
+                  onClick={() => patchLayer({ bold: !current.bold })}
+                >
+                  <b>B</b>
+                </button>
+                <button
+                  className="ribbon-icon"
+                  aria-label="Italic"
+                  title="Italic"
+                  aria-pressed={!!current.italic}
+                  onClick={() => patchLayer({ italic: !current.italic })}
+                >
+                  <i>I</i>
+                </button>
+                <button
+                  className="ribbon-icon"
+                  aria-label="Underline"
+                  title="Underline"
+                  aria-pressed={!!current.underline}
+                  onClick={() => patchLayer({ underline: !current.underline })}
+                >
+                  <u>U</u>
+                </button>
+              </fieldset>
+              <span className="ribbon-color" title="Text color">
+                <span
+                  className="ribbon-color-letter"
+                  aria-hidden="true"
+                  style={{ borderBottomColor: current.color }}
+                >
+                  A
+                </span>
+                <input
+                  aria-label="Toolbar text color"
+                  type="color"
+                  value={current.color}
+                  onChange={(e) => patchLayer({ color: e.target.value })}
+                />
+              </span>
               <select
+                className="ribbon-spacing"
                 aria-label="Line spacing"
+                title="Line spacing"
                 value={current.lineSpacing || 1.15}
                 onChange={(e) => patchLayer({ lineSpacing: +e.target.value })}
               >
                 {[1, 1.15, 1.5, 2, 3].map((spacing) => (
                   <option key={spacing} value={spacing}>
-                    {spacing}× spacing
+                    Spacing {spacing}×
                   </option>
                 ))}
               </select>
-              <input
-                aria-label="Toolbar text color"
-                type="color"
-                value={current.color}
-                onChange={(e) => patchLayer({ color: e.target.value })}
-              />
-              {(['left', 'center', 'right'] as const).map((align) => (
-                <button
-                  key={align}
-                  aria-pressed={current.align === align}
-                  onClick={() => patchLayer({ align })}
-                >
-                  {align}
-                </button>
-              ))}
+              <fieldset className="ribbon-group" aria-label="Alignment">
+                {(
+                  [
+                    ['left', AlignLeft],
+                    ['center', AlignCenter],
+                    ['right', AlignRight],
+                  ] as const
+                ).map(([align, Icon]) => (
+                  <button
+                    key={align}
+                    className="ribbon-icon"
+                    aria-label={`Align ${align}`}
+                    title={`Align ${align}`}
+                    aria-pressed={current.align === align}
+                    onClick={() => patchLayer({ align })}
+                  >
+                    <Icon size={17} />
+                  </button>
+                ))}
+              </fieldset>
             </fieldset>
           )}
           <fieldset>

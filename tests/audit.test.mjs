@@ -35,7 +35,7 @@ async function fixture(t) {
     instance.db.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  return { admin, client, db: instance.db };
+  return { admin, client, origin, db: instance.db };
 }
 void test('audit captures actor and content, filters, restores atomically and rejects newer edits', async (t) => {
   const { admin, client, db } = await fixture(t);
@@ -136,11 +136,88 @@ void test('slide history describes creation, edits, playlist membership and shar
     'playlist-removed',
   ])
     assert.ok(types.includes(type), type);
-  assert.ok(list.every((e) => e.actorName && e.slideName === 'History slide'));
+  assert.ok(list.every((e) => e.actorName && e.itemName === 'History slide'));
   assert.equal(
     list.find((e) => e.type === 'playlist-added').playlistName,
     'History list',
   );
+});
+void test('playlist and screen history describe slide, publishing, playlist and command changes', async (t) => {
+  const { admin, client, origin } = await fixture(t);
+  const slide = (
+    await admin('/api/slides', 'POST', {
+      name: 'Menu slide',
+      width: 1080,
+      height: 1920,
+      background: '#ffffff',
+      layers: [],
+    })
+  ).data;
+  // A later audit row for the slide (here: making it public) must not hide its name.
+  await admin(`/api/slides/${slide.id}/public`, 'PUT', { public: true });
+  const playlist = (
+    await admin('/api/playlists', 'POST', { name: 'Lobby loop', items: [] })
+  ).data;
+  const saved = (
+    await admin(`/api/playlists/${playlist.id}`, 'PUT', {
+      ...playlist,
+      items: [{ slideId: slide.id, duration: 10 }],
+    })
+  ).data;
+  await admin(`/api/playlists/${playlist.id}`, 'PUT', { ...saved, items: [] });
+  const plist = (
+    await admin(`/api/audit/history?kind=playlist&id=${playlist.id}`)
+  ).data.entries;
+  const summaries = plist.map((e) => e.summary);
+  assert.ok(summaries.includes('Created playlist'));
+  assert.equal(
+    summaries.filter((x) => /Edited/.test(x)).length,
+    0,
+    summaries.join('|'),
+  );
+  assert.ok(summaries.includes('Added slide Menu slide'));
+  assert.ok(summaries.includes('Removed slide Menu slide'));
+  assert.ok(plist.every((e) => e.actorName && e.itemName === 'Lobby loop'));
+  const enrolled = (
+    await client()('/api/player/enroll', 'POST', { name: 'Lobby TV' })
+  ).data;
+  const device = (await admin('/api/library')).data.devices[0];
+  await admin(`/api/devices/${device.id}/approve`, 'POST', {
+    code: enrolled.code,
+  });
+  await admin(`/api/devices/${device.id}`, 'PUT', {
+    name: 'Lobby TV',
+    blank: false,
+    rotation: 0,
+    playlistId: playlist.id,
+  });
+  await admin(`/api/devices/${device.id}/command`, 'POST', { type: 'refresh' });
+  // Player heartbeats (status, last seen, command acknowledgement) are not
+  // history worth showing.
+  for (let beat = 0; beat < 2; beat++) {
+    const sync = await fetch(`${origin}/api/player/sync`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${enrolled.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(sync.status, 200, await sync.text());
+  }
+  const dlist = (
+    await admin(`/api/audit/history?kind=device&id=${device.id}`)
+  ).data.entries.map((e) => e.summary);
+  assert.ok(
+    dlist.some((s) => /Playlist set to Lobby loop/.test(s)),
+    dlist.join('|'),
+  );
+  assert.ok(
+    dlist.some((s) => /Queued refresh/.test(s)),
+    dlist.join('|'),
+  );
+  assert.ok(!dlist.some((s) => /Edited/.test(s)), dlist.join('|'));
+  assert.equal((await client()('/api/audit/history?kind=device')).status, 401);
 });
 void test('metric sentences preserve plain text and include zero and unavailable values', () => {
   const config = { field: 'AccidentFreeDays', decimals: 0 };

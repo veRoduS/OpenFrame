@@ -326,6 +326,8 @@ export function createAccounts(db) {
         LIMIT 1`,
       )
       .get({ assetId: id, userId: user?.id || '' });
+  // Imported images are hidden from everyone's library but, like any other
+  // media, are viewable only through a slide the user can already see.
   const canViewAsset = (user, id) =>
     legacyCanViewAsset(user, id) ||
     db

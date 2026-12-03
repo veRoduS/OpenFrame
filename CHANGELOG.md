@@ -2,6 +2,34 @@
 
 Versions follow the project's [milestone policy](docs/releases.md), not feature-based SemVer increments. Entries are local development history unless identified by a published Git tag/release. No historical release dates or GitHub publications are implied.
 
+## [0.36.0] - 2026-12-03
+
+- Playlist and screen history, text box resizing and Text toolbar, imported pictures tied to their slide, merged home workspace picker
+
+## [0.35.6] - 2026-12-03
+
+- Review fixes: imported pictures render for anyone who can see their slide, and pass to a duplicate instead of being deleted with the original
+
+## [0.35.5] - 2026-12-03
+
+- Home workspace picker merges stores and groups into one tree
+
+## [0.35.4] - 2026-12-03
+
+- Imported PowerPoint pictures inherit their slide's access, stay out of every Media library except an admin-only Imported images folder (with a link to the slide), and are deleted with the slide
+
+## [0.35.3] - 2026-12-03
+
+- Imported PowerPoint pictures are now public but hidden: they stay out of the Media library, picker and counts, with an admin toggle and bulk Hide/Show
+
+## [0.35.2] - 2026-12-03
+
+- Add a bottom-right resize handle to text boxes and tidy the Text toolbar (icons, grouping, no wrapping)
+
+## [0.35.1] - 2026-12-03
+
+- Rework the Public switch, show history times in US Central time, and add History to Playlists and Screens
+
 ## [0.35.0] - 2026-12-03
 
 - Release multi-store users with a store selector, admin slide history, PowerPoint/Canva import and public slides

@@ -47,7 +47,7 @@ import { ManageAccessButton } from './resource-access';
 
 type FormMode = 'folder' | 'rename-folder' | 'asset' | 'move' | 'tags' | null;
 export function MediaLibrary({
-  assets,
+  assets: allAssets,
   groups = [],
   sites,
   siteValue = '',
@@ -61,6 +61,8 @@ export function MediaLibrary({
   onPick,
   onManageAccess,
   shareWithSlideId,
+  slides = [],
+  onOpenSlide,
 }: {
   assets: Asset[];
   groups?: NonNullable<import('./types').Library['groups']>;
@@ -76,7 +78,13 @@ export function MediaLibrary({
   onPick?: (asset: Asset) => void;
   onManageAccess?: (asset: Asset) => void;
   shareWithSlideId?: string;
+  slides?: { id: string; name: string }[];
+  onOpenSlide?: (id: string) => void;
 }) {
+  // Pictures created by a PowerPoint import belong to their slide. Only the
+  // admin-only "Imported images" folder lists them.
+  const importedAssets = allAssets.filter((a) => a.hidden);
+  const libraryAssets = allAssets.filter((a) => !a.hidden);
   const [draggedAssets, setDraggedAssets] = useState<string[]>([]);
   const [draggedFolder, setDraggedFolder] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -88,6 +96,8 @@ export function MediaLibrary({
     [onPick],
   );
   const [folder, setFolder] = useState(() => routeParam('folder', 'all'));
+  const importedView = folder === 'imported' && isAdmin && !onPick;
+  const assets = importedView ? importedAssets : libraryAssets;
   const [search, setSearch] = useState(() => routeParam('q'));
   const [group, setGroup] = useState(() => routeParam('group'));
   const [mediaType, setMediaType] = useState(() => routeParam('type'));
@@ -177,7 +187,7 @@ export function MediaLibrary({
         ),
     ),
     {
-      folder,
+      folder: importedView ? 'all' : folder,
       search,
       tag,
       sort,
@@ -217,7 +227,12 @@ export function MediaLibrary({
     return true;
   });
   const currentFolderName =
-    currentFolder?.name || (folder === 'unfiled' ? 'Unfiled' : 'All media');
+    currentFolder?.name ||
+    (importedView
+      ? 'Imported images'
+      : folder === 'unfiled'
+        ? 'Unfiled'
+        : 'All media');
   const currentFolderPath = currentFolder
     ? folderPaths.get(currentFolder.id)
     : currentFolderName;
@@ -571,7 +586,7 @@ export function MediaLibrary({
             >
               <Images size={16} />
               <span>All media</span>
-              <small>{assets.length}</small>
+              <small>{libraryAssets.length}</small>
             </button>
             <button
               className={`${folder === 'unfiled' ? 'chosen' : ''} ${dropTarget === 'unfiled' ? 'folder-drop-target' : ''}`}
@@ -591,8 +606,19 @@ export function MediaLibrary({
             >
               <Folder size={16} />
               <span>Unfiled</span>
-              <small>{assets.filter((a) => !a.folderId).length}</small>
+              <small>{libraryAssets.filter((a) => !a.folderId).length}</small>
             </button>
+            {isAdmin && !onPick && importedAssets.length > 0 && (
+              <button
+                className={importedView ? 'chosen' : ''}
+                title="Pictures created by importing PowerPoint slides"
+                onClick={() => chooseFolder('imported')}
+              >
+                <Images size={16} />
+                <span>Imported images</span>
+                <small>{importedAssets.length}</small>
+              </button>
+            )}
             {visibleFolders.map(({ item: f, depth }) => (
               <div className="folder-tree-row" key={f.id}>
                 {branches.has(f.id) && (
@@ -617,7 +643,7 @@ export function MediaLibrary({
                       <button
                         type="button"
                         aria-current={folder === f.id ? 'page' : undefined}
-                        aria-label={`${f.name} ${assets.filter((asset) => asset.folderId === f.id).length}`}
+                        aria-label={`${f.name} ${libraryAssets.filter((asset) => asset.folderId === f.id).length}`}
                         className={`${folder === f.id ? 'chosen' : ''} ${dropTarget === f.id ? 'folder-drop-target' : ''}`}
                         style={
                           {
@@ -660,7 +686,7 @@ export function MediaLibrary({
                     <Folder size={16} />
                     <span>{f.name}</span>
                     <small>
-                      {assets.filter((a) => a.folderId === f.id).length}
+                      {libraryAssets.filter((a) => a.folderId === f.id).length}
                     </small>
                   </TooltipTrigger>
                   <TooltipContent>{folderPaths.get(f.id)}</TooltipContent>
@@ -841,6 +867,22 @@ export function MediaLibrary({
                       {folders.find((f) => f.id === a.folderId)?.name ||
                         'Unfiled'}
                     </span>
+                    {a.hidden && (
+                      <span className="media-source-slide">
+                        {slides.find((x) => x.id === a.slideId) ? (
+                          <button
+                            type="button"
+                            className="link-button"
+                            onClick={() => onOpenSlide?.(a.slideId as string)}
+                          >
+                            Slide:{' '}
+                            {slides.find((x) => x.id === a.slideId)?.name}
+                          </button>
+                        ) : (
+                          'Slide no longer available'
+                        )}
+                      </span>
+                    )}
                     {a.readOnly && (
                       <span className="badge">Shared / read-only</span>
                     )}

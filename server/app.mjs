@@ -1034,6 +1034,8 @@ export function createApp({
           }),
         ),
       assets: allRecords('asset')
+        // Imported (hidden) pictures are still sent to whoever can see their
+        // slide so it renders; the Media page itself never lists them.
         .filter((asset) => accounts.canViewAsset(req.user, asset.id))
         .map((asset) => ({
           ...withGroups('asset', publicAsset(asset)),
@@ -1159,6 +1161,7 @@ export function createApp({
             }
             const { part, crop, flipH, flipV } = layer.image;
             const key = [
+              index,
               part,
               ...[crop.l, crop.t, crop.r, crop.b].map((n) => n.toFixed(4)),
               !!flipH,
@@ -1181,8 +1184,9 @@ export function createApp({
                     flipV,
                   }),
                   `${deckName} – ${path.posix.basename(part)}`,
-                  folderId,
+                  null,
                   [],
+                  { hidden: true, source: 'pptx' },
                 );
                 created.push(stored);
                 assetId = stored.id;
@@ -1199,14 +1203,22 @@ export function createApp({
           }
           slide.layers = layers;
         }
-        for (const slide of converted.slides)
-          made.push(
-            createSlideRecord(req.user, {
-              ...slide,
-              folderId,
-              ...(managingGroupId ? { managingGroupId } : {}),
-            }),
-          );
+        for (const slide of converted.slides) {
+          const record = createSlideRecord(req.user, {
+            ...slide,
+            folderId,
+            ...(managingGroupId ? { managingGroupId } : {}),
+          });
+          made.push(record);
+          // Each imported picture belongs to exactly one slide.
+          for (const layer of record.layers) {
+            const asset = created.find((a) => a.id === layer.assetId);
+            if (asset && !asset.slideId) {
+              asset.slideId = record.id;
+              put('asset', asset);
+            }
+          }
+        }
         res.status(201).json({ slides: made, warnings });
       } catch (error) {
         // Nothing is kept if any slide fails: remove what was stored so far.
@@ -1273,7 +1285,53 @@ export function createApp({
         409,
         'Remove this slide from playlist drafts and publish their updated versions first',
       );
-    remove('slide', req.params.id);
+    // Pictures created by a PowerPoint import live and die with their slide.
+    // A duplicated slide shares them, so they pass to a remaining user instead.
+    const owned = allRecords('asset').filter(
+      (a) => a.slideId === req.params.id,
+    );
+    const users = (assetId) => {
+      const uses = (slide) =>
+        slide?.id !== req.params.id &&
+        slide?.layers?.some((layer) => layer.assetId === assetId);
+      return (
+        allRecords('slide').find(uses) ||
+        allRecords('playlist')
+          .flatMap((p) => p.published?.items || [])
+          .map((item) => item.slide)
+          .find(uses)
+      );
+    };
+    const orphaned = [];
+    db.exec('SAVEPOINT slide_delete');
+    try {
+      remove('slide', req.params.id);
+      for (const asset of owned) {
+        const heir = users(asset.id);
+        if (heir) {
+          put('asset', { ...asset, slideId: heir.id });
+          continue;
+        }
+        remove('asset', asset.id);
+        for (const table of ['resource_access', 'resource_grants'])
+          db.prepare(`DELETE FROM ${table} WHERE kind=? AND id=?`).run(
+            'asset',
+            asset.id,
+          );
+        orphaned.push(asset);
+      }
+      db.exec('RELEASE slide_delete');
+    } catch (error) {
+      db.exec('ROLLBACK TO slide_delete; RELEASE slide_delete');
+      throw error;
+    }
+    for (const asset of orphaned)
+      try {
+        unlinkSync(path.join(root, 'media', asset.filename));
+      } catch (error) {
+        if (error.code !== 'ENOENT')
+          console.error('Imported image file could not be removed', error);
+      }
     res.json({ ok: true });
   });
   function validatePlaylist(body, previous = null, allowFork = false) {
@@ -2168,7 +2226,13 @@ export function createApp({
     }
     res.json({ ok: true });
   });
-  async function storeImageAsset(input, originalName, folderId, slideGrants) {
+  async function storeImageAsset(
+    input,
+    originalName,
+    folderId,
+    slideGrants,
+    options = {},
+  ) {
     let buffer, info;
     try {
       const source = sharp(input, {
@@ -2216,6 +2280,7 @@ export function createApp({
           tags: [],
           folderId,
           createdAt: new Date().toISOString(),
+          ...(options.hidden ? { hidden: true, source: options.source } : {}),
         });
         for (const grant of slideGrants)
           db.prepare(
