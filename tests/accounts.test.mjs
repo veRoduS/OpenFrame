@@ -316,6 +316,52 @@ async function fixture(t) {
   return { ...instance, client, admin, user };
 }
 
+void test('a public slide is viewable and usable by every user but stays editable only by its owner', async (t) => {
+  const { admin, user } = await fixture(t);
+  const owner = await user('public-owner');
+  const other = await user('public-other');
+  const made = (await owner.call('/api/slides', 'POST', slide)).data;
+  const ids = async (person) =>
+    (await person.call('/api/library')).data.slides.map((s) => s.id);
+  assert.equal((await ids(other)).includes(made.id), false);
+  assert.equal(
+    (await other.call(`/api/slides/${made.id}/public`, 'PUT', { public: true }))
+      .status,
+    404,
+  );
+  assert.equal(
+    (await owner.call(`/api/slides/${made.id}/public`, 'PUT', { public: true }))
+      .status,
+    200,
+  );
+  const seen = (await other.call('/api/library')).data.slides.find(
+    (s) => s.id === made.id,
+  );
+  assert.equal(seen.isPublic, true);
+  assert.equal(seen.readOnly, true);
+  assert.equal(seen.canShare, false);
+  assert.equal(
+    (
+      await other.call(`/api/slides/${made.id}`, 'PUT', {
+        ...made,
+        name: 'Hijack',
+      })
+    ).status,
+    403,
+  );
+  const playlist = await other.call('/api/playlists', 'POST', {
+    name: 'Mine',
+    items: [{ slideId: made.id, duration: 10 }],
+  });
+  assert.equal(playlist.status, 201);
+  const owned = (await admin('/api/library')).data.slides.find(
+    (s) => s.id === made.id,
+  );
+  assert.equal(owned.isPublic, true);
+  await owner.call(`/api/slides/${made.id}/public`, 'PUT', { public: false });
+  assert.equal((await ids(other)).includes(made.id), false);
+});
+
 void test('auth lists every active store a regular user belongs to', async (t) => {
   const { admin, user } = await fixture(t);
   const person = await user('multi-store-user');

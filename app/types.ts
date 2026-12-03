@@ -134,6 +134,8 @@ export type LibraryFolder = {
   managingGroupId?: string | null;
 };
 export type Slide = LibraryOrganization & {
+  isPublic?: boolean;
+  canShare?: boolean;
   accessTags?: AccessTag[];
   groupIds?: string[];
   id: string;

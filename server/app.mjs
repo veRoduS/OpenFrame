@@ -266,8 +266,13 @@ export function createApp({
     }
     return item;
   };
-  const remove = (kind, id) =>
+  const remove = (kind, id) => {
     db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);
+    db.prepare('DELETE FROM resource_public WHERE kind=? AND id=?').run(
+      kind,
+      id,
+    );
+  };
   const requireRecord = (kind, id) => {
     const record = get(kind, id);
     if (!record) throw fail(404, 'Not found');
@@ -921,6 +926,12 @@ export function createApp({
         sharedGroups.push({ groupId: manager, userId: '', permission: 'edit' });
       return {
         ...item,
+        ...(kind === 'slide'
+          ? {
+              isPublic: accounts.isPublic(kind, item.id),
+              canShare: !!canShare(req.user, kind, item.id),
+            }
+          : {}),
         readOnly: !accounts.canEdit(req.user, kind, item.id),
         managingGroupId:
           db
@@ -1212,6 +1223,14 @@ export function createApp({
       }
     },
   );
+  app.put('/api/slides/:id/public', admin, (req, res) => {
+    const input = z.object({ public: z.boolean() }).strict().parse(req.body);
+    requireRecord('slide', req.params.id);
+    if (!canShare(req.user, 'slide', req.params.id))
+      throw fail(403, 'Only the slide owner or an admin can make it public');
+    accounts.setPublic('slide', req.params.id, input.public);
+    res.json({ isPublic: input.public });
+  });
   app.put('/api/slides/:id', admin, (req, res) => {
     const previous = requireEditable('slide', req.params.id);
     const slide = trackStarterText(

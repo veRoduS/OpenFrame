@@ -10,6 +10,7 @@ const keys = {
   resource_permissions: ['kind', 'id', 'userId', 'groupId'],
   resource_management: ['kind', 'id'],
   resource_access: ['kind', 'id'],
+  resource_public: ['kind', 'id'],
   users: ['id'],
   groups: ['id'],
   memberships: ['groupId', 'userId'],
@@ -353,6 +354,18 @@ export function createAudit(db) {
             },
           ];
         }
+        if (row.tableName === 'resource_public' && row.resourceKind === 'slide')
+          return [
+            {
+              ...base,
+              type: after ? 'public' : 'private',
+              slideId: row.resourceId,
+              slideName: slideName(row.resourceId),
+              summary: after
+                ? 'Made public (visible to everyone)'
+                : 'Made private again',
+            },
+          ];
         if (
           row.tableName === 'resource_management' &&
           row.resourceKind === 'slide'
@@ -381,7 +394,7 @@ export function createAudit(db) {
         while (more && entries.length < 50) {
           const rows = db
             .prepare(
-              `SELECT * FROM app_audit WHERE resourceKind IN ('slide','playlist') AND tableName IN ('records','resource_grants','resource_management') AND (? IS NULL OR sequence<?) ORDER BY sequence DESC LIMIT 200`,
+              `SELECT * FROM app_audit WHERE resourceKind IN ('slide','playlist') AND tableName IN ('records','resource_grants','resource_management','resource_public') AND (? IS NULL OR sequence<?) ORDER BY sequence DESC LIMIT 200`,
             )
             .all(cursor, cursor);
           more = rows.length === 200;

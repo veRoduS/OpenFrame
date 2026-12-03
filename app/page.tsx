@@ -1716,6 +1716,21 @@ export default function App() {
                                   <SlideMetadata
                                     slide={slide}
                                     onTags={() => setTaggedSlide(slide)}
+                                    onPublic={(next) =>
+                                      run(
+                                        async () => {
+                                          await api(
+                                            `/api/slides/${slide.id}/public`,
+                                            'PUT',
+                                            { public: next },
+                                          );
+                                          await refresh();
+                                        },
+                                        next
+                                          ? 'Slide is now public'
+                                          : 'Slide is private again',
+                                      )
+                                    }
                                     onAccess={() =>
                                       setAccessResource({
                                         kind: 'slide',

@@ -128,6 +128,30 @@ export function createAccounts(db) {
         }
       : null;
   }
+  // A public slide is viewable (never editable) by every signed-in user, so
+  // anyone can use it in their own playlists.
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS resource_public (kind TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(kind,id))',
+  );
+  const publicKinds = new Set(['slide']);
+  const isPublic = (kind, id) =>
+    publicKinds.has(kind) &&
+    !!db
+      .prepare('SELECT 1 FROM resource_public WHERE kind=? AND id=?')
+      .get(kind, id);
+  function setPublic(kind, id, value) {
+    if (!publicKinds.has(kind))
+      throw fail(400, 'This item cannot be made public');
+    if (value)
+      db.prepare(
+        'INSERT OR IGNORE INTO resource_public(kind,id) VALUES (?,?)',
+      ).run(kind, id);
+    else
+      db.prepare('DELETE FROM resource_public WHERE kind=? AND id=?').run(
+        kind,
+        id,
+      );
+  }
   const descendants = `WITH RECURSIVE effective_groups(id) AS (
     SELECT groupId FROM memberships WHERE userId=?
     UNION
@@ -233,13 +257,14 @@ export function createAccounts(db) {
       )
         visible = true;
     }
-    return visible ? 'view' : null;
+    return visible || isPublic(kind, id) ? 'view' : null;
   }
   const can = (user, kind, id) => !!permission(user, kind, id);
   const canEdit = (user, kind, id) => permission(user, kind, id) === 'edit';
   function groupCan(groupId, kind, id) {
     if (!sitePolicy.group(groupId, kind, id)) return false;
     if (!libraryKinds.has(kind)) return legacyGroupCan(groupId, kind, id);
+    if (isPublic(kind, id)) return true;
     const audience = db
       .prepare('SELECT groupId FROM resource_management WHERE kind=? AND id=?')
       .all(kind, id)
@@ -941,6 +966,8 @@ export function createAccounts(db) {
     },
     allowed,
     canViewAsset,
+    isPublic,
+    setPublic,
     created,
     session,
     admin,

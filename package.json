@@ -1,6 +1,6 @@
 {
   "name": "openframe",
-  "version": "0.34.3",
+  "version": "0.34.4",
   "private": true,
   "license": "MIT",
   "packageManager": "pnpm@11.19.0",
