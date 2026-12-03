@@ -986,13 +986,17 @@ button[data-variant='destructive']:hover:not(:disabled) {
   font-size: 12px;
 }
 
-.media-hidden-toggle {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 8px;
+.media-source-slide {
+  font-size: 12px;
+  color: var(--muted, #5a6b62);
 }
-.media-hidden-toggle button[aria-pressed='true'] {
-  background: #e3f1e8;
-  border-color: #216c49;
+.media-source-slide .link-button {
+  background: none;
+  border: 0;
+  padding: 0;
   color: #17613d;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
 }

@@ -1034,7 +1034,11 @@ export function createApp({
           }),
         ),
       assets: allRecords('asset')
-        .filter((asset) => accounts.canViewAsset(req.user, asset.id))
+        .filter((asset) =>
+          asset.hidden
+            ? req.user.role === 'admin'
+            : accounts.canViewAsset(req.user, asset.id),
+        )
         .map((asset) => ({
           ...withGroups('asset', publicAsset(asset)),
           readOnly: !accounts.can(req.user, 'asset', asset.id),
@@ -1159,6 +1163,7 @@ export function createApp({
             }
             const { part, crop, flipH, flipV } = layer.image;
             const key = [
+              index,
               part,
               ...[crop.l, crop.t, crop.r, crop.b].map((n) => n.toFixed(4)),
               !!flipH,
@@ -1181,7 +1186,7 @@ export function createApp({
                     flipV,
                   }),
                   `${deckName} – ${path.posix.basename(part)}`,
-                  folderId,
+                  null,
                   [],
                   { hidden: true, source: 'pptx' },
                 );
@@ -1200,14 +1205,22 @@ export function createApp({
           }
           slide.layers = layers;
         }
-        for (const slide of converted.slides)
-          made.push(
-            createSlideRecord(req.user, {
-              ...slide,
-              folderId,
-              ...(managingGroupId ? { managingGroupId } : {}),
-            }),
-          );
+        for (const slide of converted.slides) {
+          const record = createSlideRecord(req.user, {
+            ...slide,
+            folderId,
+            ...(managingGroupId ? { managingGroupId } : {}),
+          });
+          made.push(record);
+          // Each imported picture belongs to exactly one slide.
+          for (const layer of record.layers) {
+            const asset = created.find((a) => a.id === layer.assetId);
+            if (asset && !asset.slideId) {
+              asset.slideId = record.id;
+              put('asset', asset);
+            }
+          }
+        }
         res.status(201).json({ slides: made, warnings });
       } catch (error) {
         // Nothing is kept if any slide fails: remove what was stored so far.
@@ -1275,6 +1288,17 @@ export function createApp({
         'Remove this slide from playlist drafts and publish their updated versions first',
       );
     remove('slide', req.params.id);
+    // Pictures created by a PowerPoint import live and die with their slide.
+    for (const asset of allRecords('asset').filter(
+      (a) => a.slideId === req.params.id,
+    )) {
+      remove('asset', asset.id);
+      try {
+        unlinkSync(path.join(root, 'media', asset.filename));
+      } catch {
+        /* The file may already be gone. */
+      }
+    }
     res.json({ ok: true });
   });
   function validatePlaylist(body, previous = null, allowFork = false) {
@@ -2355,9 +2379,6 @@ export function createApp({
     const updated = assets.map((a) => ({
       ...a,
       ...(patch.folderId !== undefined ? { folderId: patch.folderId } : {}),
-      ...(patch.hidden !== undefined
-        ? { hidden: patch.hidden || undefined }
-        : {}),
       tags: [...new Set([...a.tags, ...patch.addTags])].filter(
         (t) => !patch.removeTags.includes(t),
       ),

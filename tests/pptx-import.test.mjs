@@ -169,8 +169,9 @@ void test('POST /api/slides/import-pptx creates editable slides and media, and n
   ).json();
   assert.equal(library.slides.length, 1);
   assert.equal(library.assets.length, 1);
-  // Imported images are hidden from the media list but readable by everyone.
+  // Imported images are hidden, tied to their slide, and listed for admins only.
   assert.equal(library.assets[0].hidden, true);
+  assert.equal(library.assets[0].slideId, slides[0].id);
   const invitation = (
     await (
       await fetch(`${origin}/api/users`, {
@@ -195,27 +196,38 @@ void test('POST /api/slides/import-pptx creates editable slides and media, and n
   const otherLibrary = await (
     await fetch(`${origin}/api/library`, { headers: { cookie: otherCookie } })
   ).json();
-  const seen = otherLibrary.assets.find((a) => a.id === library.assets[0].id);
-  assert.ok(seen, 'another user can resolve the hidden image');
-  assert.equal(seen.hidden, true);
-  assert.equal(seen.readOnly, true);
-  assert.equal(
-    (await fetch(origin + seen.url, { headers: { cookie: otherCookie } }))
-      .status,
+  assert.equal(otherLibrary.assets.length, 0, 'never listed for non-admins');
+  const url = origin + library.assets[0].url;
+  // No access to the slide, so no access to its picture.
+  assert.notEqual(
+    (await fetch(url, { headers: { cookie: otherCookie } })).status,
     200,
   );
-  const toggle = (hidden) =>
-    fetch(`${origin}/api/assets/batch`, {
-      method: 'POST',
-      headers: { cookie, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids: [seen.id], hidden }),
-    });
-  assert.equal((await toggle(false)).status, 200);
-  const shown = await (
+  // Making the slide public lets the picture render, but it stays unlisted.
+  const shared = await fetch(`${origin}/api/slides/${slides[0].id}/public`, {
+    method: 'PUT',
+    headers: { cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ public: true }),
+  });
+  assert.equal(shared.status, 200);
+  assert.equal(
+    (await fetch(url, { headers: { cookie: otherCookie } })).status,
+    200,
+  );
+  const stillHidden = await (
+    await fetch(`${origin}/api/library`, { headers: { cookie: otherCookie } })
+  ).json();
+  assert.equal(stillHidden.assets.length, 0);
+  // Deleting the slide deletes its imported pictures.
+  const removed = await fetch(`${origin}/api/slides/${slides[0].id}`, {
+    method: 'DELETE',
+    headers: { cookie },
+  });
+  assert.equal(removed.status, 200);
+  const after = await (
     await fetch(`${origin}/api/library`, { headers: { cookie } })
   ).json();
-  assert.notEqual(shown.assets[0].hidden, true);
-  assert.equal((await toggle(true)).status, 200);
+  assert.equal(after.assets.length, 0);
   const bad = await fetch(`${origin}/api/slides/import-pptx`, {
     method: 'POST',
     headers: { cookie },

@@ -2235,6 +2235,11 @@ export default function App() {
                     <MediaLibrary
                       isAdmin={adminControls}
                       assets={library.assets}
+                      slides={library.slides}
+                      onOpenSlide={(id) => {
+                        const slide = library.slides.find((s) => s.id === id);
+                        if (slide) setEditing(slide);
+                      }}
                       groups={groups}
                       sites={library.sites || []}
                       siteValue={mediaSite}

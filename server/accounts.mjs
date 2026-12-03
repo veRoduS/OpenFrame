@@ -326,16 +326,9 @@ export function createAccounts(db) {
         LIMIT 1`,
       )
       .get({ assetId: id, userId: user?.id || '' });
-  // Images created by an import are stored "hidden": kept out of the Media
-  // library but readable by every signed-in user, so slides always render.
-  const hiddenAsset = (id) =>
-    !!db
-      .prepare(
-        "SELECT 1 FROM records WHERE kind='asset' AND id=? AND json_extract(body,'$.hidden')=1",
-      )
-      .get(id);
+  // Imported images are hidden from everyone's library but, like any other
+  // media, are viewable only through a slide the user can already see.
   const canViewAsset = (user, id) =>
-    (!!user && !user.disabled && hiddenAsset(id)) ||
     legacyCanViewAsset(user, id) ||
     db
       .prepare(

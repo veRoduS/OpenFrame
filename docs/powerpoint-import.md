@@ -8,7 +8,7 @@ In Canva, use **Share → Download → PowerPoint (.pptx)**. PDF and image downl
 
 - **Text boxes** become text layers with size, color, bold/italic/underline, alignment, vertical alignment, line spacing and bullets (as "•"). Font sizes are scaled to the slide (the long side becomes 1920 px).
 - **Rectangles, rounded rectangles and ellipses** become shape layers with fill, outline and corner radius.
-- **Pictures** are stored in Media (cropped as in the deck, and trimmed to the visible slide area) and placed as image layers. Imported pictures are *hidden* media: they are viewable by every signed-in user (so shared slides never break) but stay out of the Media library, the nav count and the picker. Admins can reveal them with **Show N imported images** and use **Hide from library** / **Show in library** on any selection. Slide background colors and background pictures are kept.
+- **Pictures** are stored in Media (cropped as in the deck, and trimmed to the visible slide area) and placed as image layers. Each imported picture is stored as hidden media tied to its slide: it inherits that slide's access (anyone who can see the slide sees its pictures, nobody else) and never appears in anyone's Media library. Admins find them in the **Imported images** folder, where each picture links back to its slide. Deleting the slide deletes its imported pictures. Slide background colors and background pictures are kept.
 - Groups are flattened with their positions preserved. Stacking order is kept.
 - New slides use the current store/group as their managing group, like **New slide**.
 
