@@ -2,6 +2,26 @@
 
 Versions follow the project's [milestone policy](docs/releases.md), not feature-based SemVer increments. Entries are local development history unless identified by a published Git tag/release. No historical release dates or GitHub publications are implied.
 
+## [0.35.0] - 2026-12-03
+
+- Release multi-store users with a store selector, admin slide history, PowerPoint/Canva import and public slides
+
+## [0.34.4] - 2026-12-03
+
+- Add a Public checkbox on slides so any signed-in user can view and use them in their own playlists
+
+## [0.34.3] - 2026-12-03
+
+- Add Import PowerPoint on Slides to turn .pptx files (including Canva exports) into editable slides
+
+## [0.34.2] - 2026-12-03
+
+- Add admin slide history showing who created, edited, shared, deleted and added or removed slides from playlists
+
+## [0.34.1] - 2026-12-03
+
+- Let regular users belong to multiple stores, assigned from Users & Groups, with a bottom-left store selector
+
 ## [0.34.0] - 2026-11-23
 
 - Release the redesigned public landing page with a live sample playlist, real workspace captures and locally bundled fonts

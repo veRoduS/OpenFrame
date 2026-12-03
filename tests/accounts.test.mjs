@@ -316,6 +316,94 @@ async function fixture(t) {
   return { ...instance, client, admin, user };
 }
 
+void test('a public slide is viewable and usable by every user but stays editable only by its owner', async (t) => {
+  const { admin, user } = await fixture(t);
+  const owner = await user('public-owner');
+  const other = await user('public-other');
+  const made = (await owner.call('/api/slides', 'POST', slide)).data;
+  const ids = async (person) =>
+    (await person.call('/api/library')).data.slides.map((s) => s.id);
+  assert.equal((await ids(other)).includes(made.id), false);
+  assert.equal(
+    (await other.call(`/api/slides/${made.id}/public`, 'PUT', { public: true }))
+      .status,
+    404,
+  );
+  assert.equal(
+    (await owner.call(`/api/slides/${made.id}/public`, 'PUT', { public: true }))
+      .status,
+    200,
+  );
+  const seen = (await other.call('/api/library')).data.slides.find(
+    (s) => s.id === made.id,
+  );
+  assert.equal(seen.isPublic, true);
+  assert.equal(seen.readOnly, true);
+  assert.equal(seen.canShare, false);
+  assert.equal(
+    (
+      await other.call(`/api/slides/${made.id}`, 'PUT', {
+        ...made,
+        name: 'Hijack',
+      })
+    ).status,
+    403,
+  );
+  const playlist = await other.call('/api/playlists', 'POST', {
+    name: 'Mine',
+    items: [{ slideId: made.id, duration: 10 }],
+  });
+  assert.equal(playlist.status, 201);
+  const owned = (await admin('/api/library')).data.slides.find(
+    (s) => s.id === made.id,
+  );
+  assert.equal(owned.isPublic, true);
+  await owner.call(`/api/slides/${made.id}/public`, 'PUT', { public: false });
+  assert.equal((await ids(other)).includes(made.id), false);
+});
+
+void test('auth lists every active store a regular user belongs to', async (t) => {
+  const { admin, user } = await fixture(t);
+  const person = await user('multi-store-user');
+  const stores = [];
+  for (const [number, name] of [
+    ['101', 'North'],
+    ['102', 'South'],
+    ['103', 'West'],
+  ]) {
+    const group = (await admin('/api/groups', 'POST', { name: `${name} team` }))
+      .data;
+    const site = (
+      await admin('/api/sites', 'POST', {
+        siteNumber: number,
+        name,
+        accessGroupId: group.id,
+      })
+    ).data;
+    stores.push({ group, site });
+  }
+  assert.deepEqual((await person.call('/api/auth')).data.user.stores, []);
+  for (const { group } of stores.slice(0, 2))
+    await admin(`/api/groups/${group.id}/members/${person.user.id}`, 'PUT', {
+      role: 'member',
+    });
+  assert.deepEqual(
+    (await person.call('/api/auth')).data.user.stores.map((s) => s.siteId),
+    [stores[0].site.id, stores[1].site.id],
+  );
+  await admin(
+    `/api/groups/${stores[0].group.id}/members/${person.user.id}`,
+    'PUT',
+    {
+      role: 'remove',
+    },
+  );
+  assert.deepEqual(
+    (await person.call('/api/auth')).data.user.stores.map((s) => s.label),
+    ['102 \u00b7 South'],
+  );
+});
+
 void test('optional home preferences belong to each non-built-in admin and never change account permissions', async (t) => {
   const { admin, user, client, db } = await fixture(t);
   const first = await user('home-admin');
@@ -2234,7 +2322,17 @@ void test('slide managers may share up to parent groups without gaining unrelate
       ...slide,
       name: 'Share upward',
       managingGroupId: child.id,
-      layers: [{ id: randomUUID(), type: 'image', x: 0, y: 0, width: 100, height: 100, assetId: photo.id }],
+      layers: [
+        {
+          id: randomUUID(),
+          type: 'image',
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+          assetId: photo.id,
+        },
+      ],
     })
   ).data;
   assert.equal(

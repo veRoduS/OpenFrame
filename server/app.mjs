@@ -27,6 +27,7 @@ import { createZipLookup } from './zip.mjs';
 import { mountVideos } from './video.mjs';
 import packageInfo from '../package.json' with { type: 'json' };
 import multer from 'multer';
+import { convertPptx } from './pptx-import.mjs';
 import sharp from 'sharp';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
@@ -265,8 +266,13 @@ export function createApp({
     }
     return item;
   };
-  const remove = (kind, id) =>
+  const remove = (kind, id) => {
     db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);
+    db.prepare('DELETE FROM resource_public WHERE kind=? AND id=?').run(
+      kind,
+      id,
+    );
+  };
   const requireRecord = (kind, id) => {
     const record = get(kind, id);
     if (!record) throw fail(404, 'Not found');
@@ -920,6 +926,12 @@ export function createApp({
         sharedGroups.push({ groupId: manager, userId: '', permission: 'edit' });
       return {
         ...item,
+        ...(kind === 'slide'
+          ? {
+              isPublic: accounts.isPublic(kind, item.id),
+              canShare: !!canShare(req.user, kind, item.id),
+            }
+          : {}),
         readOnly: !accounts.canEdit(req.user, kind, item.id),
         managingGroupId:
           db
@@ -1068,22 +1080,156 @@ export function createApp({
         throw fail(400, 'A selected custom font is no longer available');
     }
   }
-  app.post('/api/slides', admin, (req, res) => {
-    const slide = trackStarterText(slideSchema.parse(req.body));
-    organization.validateFolder('slide', slide.folderId, req.user);
-    dataFeeds.validateLayers(slide, req.user);
-    checkImages(slide, req.user);
+  function createSlideRecord(user, body) {
+    const slide = trackStarterText(slideSchema.parse(body));
+    organization.validateFolder('slide', slide.folderId, user);
+    dataFeeds.validateLayers(slide, user);
+    checkImages(slide, user);
     checkFonts(slide);
-    res.status(201).json(
-      publicResource(
-        'slide',
-        put('slide', {
-          ...slide,
-          id: randomUUID(),
-          updatedAt: new Date().toISOString(),
-        }),
-      ),
+    return publicResource(
+      'slide',
+      put('slide', {
+        ...slide,
+        id: randomUUID(),
+        updatedAt: new Date().toISOString(),
+      }),
     );
+  }
+  app.post('/api/slides', admin, (req, res) => {
+    res.status(201).json(createSlideRecord(req.user, req.body));
+  });
+  const pptxUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: 60 * 1024 * 1024,
+      files: 1,
+      fields: 4,
+      fieldSize: 1024,
+      parts: 6,
+    },
+  });
+  async function preparePptxImage(bytes, { crop, flipH, flipV }) {
+    let image = sharp(bytes, { density: 300, limitInputPixels: 100_000_000 });
+    const { width, height } = await image.metadata();
+    const left = Math.min(width - 1, Math.round(crop.l * width));
+    const top = Math.min(height - 1, Math.round(crop.t * height));
+    const cropped = {
+      left,
+      top,
+      width: Math.max(1, width - left - Math.round(crop.r * width)),
+      height: Math.max(1, height - top - Math.round(crop.b * height)),
+    };
+    if (cropped.width !== width || cropped.height !== height)
+      image = sharp(await image.extract(cropped).png().toBuffer());
+    if (flipH) image = sharp(await image.flop().png().toBuffer());
+    if (flipV) image = sharp(await image.flip().png().toBuffer());
+    return image.png().toBuffer();
+  }
+  app.post(
+    '/api/slides/import-pptx',
+    admin,
+    pptxUpload.single('file'),
+    async (req, res) => {
+      if (!req.file) throw fail(400, 'Choose a PowerPoint (.pptx) file');
+      const folderId = req.body.folderId || null;
+      const managingGroupId = req.body.managingGroupId || null;
+      organization.validateFolder('slide', folderId, req.user);
+      const deckName =
+        path
+          .basename(req.file.originalname || 'Imported slides')
+          .replace(/\.pptx$/i, '')
+          .trim()
+          .slice(0, 60) || 'Imported slides';
+      const converted = convertPptx(req.file.buffer, {
+        deckName,
+        customFonts: db.prepare('SELECT id,family FROM custom_fonts').all(),
+      });
+      const warnings = [...converted.warnings];
+      const created = [];
+      const made = [];
+      const cache = new Map();
+      let imageCount = 0;
+      try {
+        for (const [index, slide] of converted.slides.entries()) {
+          const layers = [];
+          for (const layer of slide.layers) {
+            if (!layer.image) {
+              layers.push(layer);
+              continue;
+            }
+            const { part, crop, flipH, flipV } = layer.image;
+            const key = [
+              part,
+              ...[crop.l, crop.t, crop.r, crop.b].map((n) => n.toFixed(4)),
+              !!flipH,
+              !!flipV,
+            ].join('|');
+            let assetId = cache.get(key);
+            if (!assetId) {
+              if (imageCount >= 150) {
+                warnings.push(
+                  `Slide ${index + 1}: images beyond the first 150 were skipped.`,
+                );
+                continue;
+              }
+              imageCount++;
+              try {
+                const stored = await storeImageAsset(
+                  await preparePptxImage(layer.image.bytes, {
+                    crop,
+                    flipH,
+                    flipV,
+                  }),
+                  `${deckName} – ${path.posix.basename(part)}`,
+                  folderId,
+                  [],
+                );
+                created.push(stored);
+                assetId = stored.id;
+                cache.set(key, assetId);
+              } catch {
+                warnings.push(
+                  `Slide ${index + 1}: an unsupported or damaged image (${path.posix.basename(part)}) was skipped.`,
+                );
+                continue;
+              }
+            }
+            const { image: _image, ...rest } = layer;
+            layers.push({ ...rest, assetId });
+          }
+          slide.layers = layers;
+        }
+        for (const slide of converted.slides)
+          made.push(
+            createSlideRecord(req.user, {
+              ...slide,
+              folderId,
+              ...(managingGroupId ? { managingGroupId } : {}),
+            }),
+          );
+        res.status(201).json({ slides: made, warnings });
+      } catch (error) {
+        // Nothing is kept if any slide fails: remove what was stored so far.
+        for (const slide of made) remove('slide', slide.id);
+        for (const asset of created) {
+          try {
+            remove('asset', asset.id);
+            unlinkSync(path.join(root, 'media', asset.filename));
+          } catch {
+            /* Best effort cleanup. */
+          }
+        }
+        throw error;
+      }
+    },
+  );
+  app.put('/api/slides/:id/public', admin, (req, res) => {
+    const input = z.object({ public: z.boolean() }).strict().parse(req.body);
+    requireRecord('slide', req.params.id);
+    if (!canShare(req.user, 'slide', req.params.id))
+      throw fail(403, 'Only the slide owner or an admin can make it public');
+    accounts.setPublic('slide', req.params.id, input.public);
+    res.json({ isPublic: input.public });
   });
   app.put('/api/slides/:id', admin, (req, res) => {
     const previous = requireEditable('slide', req.params.id);
@@ -2022,23 +2168,10 @@ export function createApp({
     }
     res.json({ ok: true });
   });
-  app.post('/api/assets', admin, upload.single('file'), async (req, res) => {
-    if (!req.file) throw fail(400, 'Choose an image');
-    const { folderId = null } = assetPatchSchema.parse({
-      folderId: req.body.folderId || null,
-    });
-    if (folderId) requireRecord('folder', folderId);
-    const shareWithSlideId = req.body.shareWithSlideId || '';
-    let slideGrants = [];
-    if (shareWithSlideId) {
-      requireRecord('slide', shareWithSlideId);
-      if (!canShare(req.user, 'slide', shareWithSlideId))
-        throw fail(403, 'Only the slide owner or admin can share its audience');
-      slideGrants = grants('slide', shareWithSlideId);
-    }
+  async function storeImageAsset(input, originalName, folderId, slideGrants) {
     let buffer, info;
     try {
-      const source = sharp(req.file.buffer, {
+      const source = sharp(input, {
         limitInputPixels: false,
         animated: true,
       });
@@ -2074,7 +2207,7 @@ export function createApp({
         asset = put('asset', {
           id,
           filename,
-          name: req.file.originalname.slice(0, 200),
+          name: originalName.slice(0, 200),
           width: info.width,
           height: info.height,
           bytes: buffer.length,
@@ -2102,6 +2235,28 @@ export function createApp({
       }
       throw error;
     }
+    return asset;
+  }
+  app.post('/api/assets', admin, upload.single('file'), async (req, res) => {
+    if (!req.file) throw fail(400, 'Choose an image');
+    const { folderId = null } = assetPatchSchema.parse({
+      folderId: req.body.folderId || null,
+    });
+    if (folderId) requireRecord('folder', folderId);
+    const shareWithSlideId = req.body.shareWithSlideId || '';
+    let slideGrants = [];
+    if (shareWithSlideId) {
+      requireRecord('slide', shareWithSlideId);
+      if (!canShare(req.user, 'slide', shareWithSlideId))
+        throw fail(403, 'Only the slide owner or admin can share its audience');
+      slideGrants = grants('slide', shareWithSlideId);
+    }
+    const asset = await storeImageAsset(
+      req.file.buffer,
+      req.file.originalname,
+      folderId,
+      slideGrants,
+    );
     res.status(201).json(asset);
   });
   function validateFolder(id) {

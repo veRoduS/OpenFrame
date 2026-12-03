@@ -936,3 +936,20 @@ button[data-variant='destructive']:hover:not(:disabled) {
     grid-template-columns: 1fr;
   }
 }
+.store-switcher label {
+  display: grid;
+  gap: 4px;
+}
+.store-switcher select {
+  width: 100%;
+  min-width: 0;
+}
+.slide-public-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.slide-public-toggle input {
+  margin: 0;
+}

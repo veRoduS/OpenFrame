@@ -1,8 +1,11 @@
 import { siteContentIds } from './site-content.mjs';
 import { BulkSlideAccessDialog } from './bulk-slide-access';
 import { AuditHistory } from './audit-history';
+import { SlideHistoryDialog } from './slide-history';
+import { PptxImport } from './pptx-import';
 import { HomeFocusSettings } from './home-focus-settings';
 import { focusHomeLibrary } from './home-focus';
+import { StoreSwitcher } from './store-switcher';
 import { SiteTransfer } from './site-transfer';
 import { useSiteFilter, clearSiteFilters } from './hooks/use-site-filter';
 import { ANDROID_GITHUB_APK } from '../server/android-release-config.mjs';
@@ -101,6 +104,7 @@ import {
   AlignVerticalJustifyEnd,
   Layers,
   SkipForward,
+  History,
   X,
 } from 'lucide-react';
 import {
@@ -294,7 +298,30 @@ export default function App() {
         : null,
     [eligibleHome, homeSite, fullLibrary.groups],
   );
-  const focusedHome = home && !adminMode ? home : null;
+  const userStores = useMemo(
+    () => (auth?.user?.role === 'user' ? auth.user.stores || [] : []),
+    [auth?.user],
+  );
+  const [storeId, setStoreId] = useState('');
+  const storeUserId = auth?.user?.id;
+  useEffect(() => {
+    let saved = '';
+    try {
+      saved = localStorage.getItem(`openframe.store.${storeUserId}`) || '';
+    } catch {
+      /* Storage is optional. */
+    }
+    setStoreId(userStores.some((store) => store.siteId === saved) ? saved : '');
+  }, [storeUserId, userStores]);
+  const selectedStore =
+    userStores.length > 1
+      ? userStores.find((store) => store.siteId === storeId) || null
+      : null;
+  const focusedHome = useMemo(
+    () =>
+      selectedStore ? { ...selectedStore } : home && !adminMode ? home : null,
+    [selectedStore, home, adminMode],
+  );
   const adminControls = auth?.user?.role === 'admin' && !focusedHome;
   const library = useMemo(
     () =>
@@ -368,6 +395,11 @@ export default function App() {
     }
   }, [screenLayout]);
   const [taggedSlide, setTaggedSlide] = useState<Slide | null>(null);
+  const [slideHistory, setSlideHistory] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [slideHistoryOpen, setSlideHistoryOpen] = useState(false);
   useEffect(() => {
     try {
       localStorage.setItem('openframe.slides.sort', slideSort);
@@ -1156,6 +1188,27 @@ export default function App() {
                   <LogOut size={17} />
                 </IconButton>
               </div>
+              <StoreSwitcher
+                stores={userStores}
+                value={selectedStore?.siteId || ''}
+                onChange={(next) => {
+                  setStoreId(next);
+                  try {
+                    localStorage.setItem(
+                      `openframe.store.${auth.user!.id}`,
+                      next,
+                    );
+                  } catch {
+                    /* Storage is optional. */
+                  }
+                  setFilters({
+                    slides: { ...clearLibraryFilter },
+                    playlists: { ...clearLibraryFilter },
+                    devices: { ...clearLibraryFilter },
+                  });
+                  setScreenSite('');
+                }}
+              />
               {auth.user && (
                 <HomeFocusSettings
                   user={{ ...auth.user, home }}
@@ -1236,6 +1289,26 @@ export default function App() {
                   <h1>{viewInfo[view].title}</h1>
                 </div>
                 <div className="heading-actions">
+                  {view === 'slides' && adminControls && (
+                    <button
+                      onClick={() => {
+                        setSlideHistory(null);
+                        setSlideHistoryOpen(true);
+                      }}
+                    >
+                      <History size={18} />
+                      History
+                    </button>
+                  )}
+                  {view === 'slides' && (
+                    <PptxImport
+                      disabled={busy}
+                      managingGroupId={focusedHome?.groupId}
+                      onImported={async () => {
+                        await refresh();
+                      }}
+                    />
+                  )}
                   {view === 'slides' && (
                     <button
                       className="primary"
@@ -1373,7 +1446,11 @@ export default function App() {
               {libraryState === 'ready' && (
                 <>
                   {view === 'accounts' && adminControls && auth.user && (
-                    <Accounts user={auth.user} refresh={refresh} />
+                    <Accounts
+                      user={auth.user}
+                      refresh={refresh}
+                      sites={fullLibrary.sites}
+                    />
                   )}
                   {view === 'password' && auth.user && (
                     <PasswordSettings user={auth.user} />
@@ -1583,6 +1660,20 @@ export default function App() {
                                     >
                                       <Copy size={16} />
                                     </IconButton>
+                                    {adminControls && (
+                                      <IconButton
+                                        label={`History of ${slide.name}`}
+                                        onClick={() => {
+                                          setSlideHistory({
+                                            id: slide.id,
+                                            name: slide.name,
+                                          });
+                                          setSlideHistoryOpen(true);
+                                        }}
+                                      >
+                                        <History size={16} />
+                                      </IconButton>
+                                    )}
                                     {!slide.readOnly && (
                                       <IconButton
                                         label={`Delete ${slide.name}`}
@@ -1625,6 +1716,21 @@ export default function App() {
                                   <SlideMetadata
                                     slide={slide}
                                     onTags={() => setTaggedSlide(slide)}
+                                    onPublic={(next) =>
+                                      run(
+                                        async () => {
+                                          await api(
+                                            `/api/slides/${slide.id}/public`,
+                                            'PUT',
+                                            { public: next },
+                                          );
+                                          await refresh();
+                                        },
+                                        next
+                                          ? 'Slide is now public'
+                                          : 'Slide is private again',
+                                      )
+                                    }
                                     onAccess={() =>
                                       setAccessResource({
                                         kind: 'slide',
@@ -2423,6 +2529,11 @@ export default function App() {
               refresh={refresh}
             />
           )}
+          <SlideHistoryDialog
+            open={slideHistoryOpen}
+            slide={slideHistory}
+            onClose={() => setSlideHistoryOpen(false)}
+          />
           <SlideTagsDialog
             slide={taggedSlide}
             existingTags={[

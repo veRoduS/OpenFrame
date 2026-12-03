@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Tags, Users } from 'lucide-react';
+import { Globe, Tags, Users } from 'lucide-react';
 import { api, type Slide } from './types';
 import { parseTags } from './media-utils.mjs';
 import { TagInput } from './tag-input';
@@ -19,10 +19,12 @@ export function SlideMetadata({
   slide,
   onTags,
   onAccess,
+  onPublic,
 }: {
   slide: Slide;
   onTags: () => void;
   onAccess: () => void;
+  onPublic?: (next: boolean) => void;
 }) {
   const grants = slide.accessTags || [];
   const groups = grants.filter((tag) => tag.type === 'group');
@@ -33,6 +35,26 @@ export function SlideMetadata({
       : grants.slice(0, 5);
   return (
     <div className="slide-metadata">
+      {slide.canShare && onPublic ? (
+        <label
+          className="metadata-placeholder slide-public-toggle"
+          title="Public slides are visible to every signed-in user, who can add them to their own playlists"
+        >
+          <input
+            type="checkbox"
+            checked={!!slide.isPublic}
+            aria-label={`Make ${slide.name} public`}
+            onChange={(event) => onPublic(event.target.checked)}
+          />
+          <Globe size={15} /> Public
+        </label>
+      ) : (
+        slide.isPublic && (
+          <span className="metadata-placeholder">
+            <Globe size={15} /> Public
+          </span>
+        )
+      )}
       <Tooltip>
         <TooltipTrigger
           render={

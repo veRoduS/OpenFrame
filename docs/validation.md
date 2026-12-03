@@ -1,5 +1,9 @@
 # Validation record
 
+## Approved milestone preparation — server 0.35.0 / player 0.15.10
+
+The owner approved this milestone and its latest release on December 3, 2026. It publishes local revisions 0.34.1 to 0.34.4 (multi-store users, slide history, PowerPoint import, public slides). The PowerPoint importer was tested only against generated sample decks, and the new screens were not exercised in a browser. The compatibility review at server 0.34.4 covers the additive browser-API changes. Image publication and the GitHub Release are results of the tag workflow. Physical Pi and TV acceptance, browsers other than Chromium, and deployment to a running server are not established.
+
 ## Approved milestone preparation — server 0.34.0 / player 0.15.10
 
 The owner approved this milestone and its release on November 23, 2026. It publishes local revision 0.33.1, which merged through pull request #6 with all CI jobs passing, including native AMD64/ARM64 Docker checks and the Chromium regressions on Ubuntu 24.04. The milestone changes only versions, release notes and the image workflow's release allowlist; its checks are repeated below. The compatibility review at server 0.33.0 remains current because no contract changed. Image publication and the GitHub Release are results of the tag workflow. Physical Pi and TV acceptance, browsers other than Chromium, and deployment to a running server are not established.
