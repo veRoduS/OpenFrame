@@ -103,3 +103,7 @@ A store's access is its **access group** (set under Settings → Data feeds → 
 A regular user assigned to two or more stores sees a **Store** selector at the bottom left of the sidebar, where admins see the Home/Admin switch. **All my stores** shows everything they can access; choosing one store focuses slides, playlists, screens and data feeds on it (plus shared ancestor templates), and new slides/playlists are managed by that store's group. The choice is remembered per user in the current browser. Users with one store or none see no selector and no change.
 
 `GET /api/auth` includes `user.stores` (`siteId`, `groupId`, `label`) for regular users: active stores whose access group, or an ancestor of one of their groups, they belong to. The selector is a view preference only; server authorization is unchanged.
+
+## Slide history
+
+Signed-in admins see a **History** button in the Slides header, and a history icon on each slide card. It shows who created, edited, deleted or shared a slide and who added it to, or removed it from, a playlist, newest first with UTC times. The header button covers every slide; a card's icon scopes it to that slide. Rapid consecutive edits by one person (such as autosaves) within ten minutes are merged into one line. History starts when this version is installed and is read from the existing audit log, so the full detail, and **Restore**, remain under Settings → Audit & history. Non-admin users cannot see it. API: `GET /api/audit/slides?slideId=&before=` (admin only).

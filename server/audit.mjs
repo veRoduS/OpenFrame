@@ -224,6 +224,191 @@ export function createAudit(db) {
           nextCursor: rows.length > 50 ? entries.at(-1).sequence : null,
         });
       });
+      // Readable slide history: slide create/edit/delete, playlist add/remove
+      // (derived from playlist item changes) and sharing changes.
+      const parse = (json) => {
+        if (!json) return null;
+        try {
+          const row = JSON.parse(json);
+          return typeof row.body === 'string'
+            ? { ...row, body: JSON.parse(row.body) }
+            : row;
+        } catch {
+          return null;
+        }
+      };
+      const slideIds = (row) =>
+        new Set((row?.body?.items || []).map((i) => i.slideId).filter(Boolean));
+      const slideName = (id) =>
+        db
+          .prepare(
+            "SELECT resourceName FROM app_audit WHERE resourceKind='slide' AND resourceId=? ORDER BY sequence DESC LIMIT 1",
+          )
+          .get(id)?.resourceName || id;
+      const subjectName = (grant) =>
+        grant.userId
+          ? db.prepare('SELECT name FROM users WHERE id=?').get(grant.userId)
+              ?.name || 'a user'
+          : db.prepare('SELECT name FROM groups WHERE id=?').get(grant.groupId)
+              ?.name || 'a group';
+      const ignored = new Set(['updatedAt', 'createdAt', 'revision']);
+      const label = (key) =>
+        key === 'layers'
+          ? 'content'
+          : key.replace(/([A-Z])/g, ' $1').toLowerCase();
+      function describe(row) {
+        const before = parse(row.beforeJson);
+        const after = parse(row.afterJson);
+        const base = {
+          sequence: row.sequence,
+          createdAt: row.createdAt,
+          actorId: row.actorId,
+          actorName: row.actorName,
+        };
+        if (row.tableName === 'records' && row.resourceKind === 'slide') {
+          if (!before)
+            return [
+              {
+                ...base,
+                type: 'created',
+                slideId: row.resourceId,
+                slideName: row.resourceName,
+                summary: 'Created slide',
+              },
+            ];
+          if (!after)
+            return [
+              {
+                ...base,
+                type: 'deleted',
+                slideId: row.resourceId,
+                slideName: row.resourceName,
+                summary: 'Deleted slide',
+              },
+            ];
+          const changed = [
+            ...new Set([
+              ...Object.keys(before.body),
+              ...Object.keys(after.body),
+            ]),
+          ].filter(
+            (k) =>
+              !ignored.has(k) &&
+              JSON.stringify(before.body[k]) !== JSON.stringify(after.body[k]),
+          );
+          if (!changed.length) return [];
+          return [
+            {
+              ...base,
+              type: 'edited',
+              slideId: row.resourceId,
+              slideName: row.resourceName,
+              fields: changed.map(label),
+              summary: `Edited ${changed.map(label).join(', ')}`,
+            },
+          ];
+        }
+        if (row.tableName === 'records' && row.resourceKind === 'playlist') {
+          const was = slideIds(before);
+          const now = slideIds(after);
+          const events = [];
+          for (const id of now)
+            if (!was.has(id))
+              events.push({
+                ...base,
+                type: 'playlist-added',
+                slideId: id,
+                slideName: slideName(id),
+                playlistId: row.resourceId,
+                playlistName: row.resourceName,
+                summary: `Added to playlist ${row.resourceName}`,
+              });
+          for (const id of was)
+            if (!now.has(id))
+              events.push({
+                ...base,
+                type: 'playlist-removed',
+                slideId: id,
+                slideName: slideName(id),
+                playlistId: row.resourceId,
+                playlistName: row.resourceName,
+                summary: after
+                  ? `Removed from playlist ${row.resourceName}`
+                  : `Removed by deleting playlist ${row.resourceName}`,
+              });
+          return events;
+        }
+        if (
+          row.tableName === 'resource_grants' &&
+          row.resourceKind === 'slide'
+        ) {
+          const grant = after || before;
+          return [
+            {
+              ...base,
+              type: after ? 'shared' : 'unshared',
+              slideId: row.resourceId,
+              slideName: slideName(row.resourceId),
+              summary: `${after ? 'Shared with' : 'Stopped sharing with'} ${subjectName(grant)}`,
+            },
+          ];
+        }
+        if (
+          row.tableName === 'resource_management' &&
+          row.resourceKind === 'slide'
+        )
+          return [
+            {
+              ...base,
+              type: 'managed',
+              slideId: row.resourceId,
+              slideName: slideName(row.resourceId),
+              summary: 'Changed managing group',
+            },
+          ];
+        return [];
+      }
+      app.get('/api/audit/slides', administrator, (req, res) => {
+        const q = z
+          .object({
+            slideId: z.string().max(100).default(''),
+            before: z.coerce.number().int().positive().optional(),
+          })
+          .parse(req.query);
+        const entries = [];
+        let cursor = q.before || null;
+        let more = true;
+        while (more && entries.length < 50) {
+          const rows = db
+            .prepare(
+              `SELECT * FROM app_audit WHERE resourceKind IN ('slide','playlist') AND tableName IN ('records','resource_grants','resource_management') AND (? IS NULL OR sequence<?) ORDER BY sequence DESC LIMIT 200`,
+            )
+            .all(cursor, cursor);
+          more = rows.length === 200;
+          for (const row of rows) {
+            cursor = row.sequence;
+            for (const event of describe(row))
+              if (!q.slideId || event.slideId === q.slideId) {
+                // Merge rapid consecutive edits (e.g. autosave) by one person.
+                const last = entries.at(-1);
+                if (
+                  event.type === 'edited' &&
+                  last?.type === 'edited' &&
+                  last.slideId === event.slideId &&
+                  last.actorId === event.actorId &&
+                  Date.parse(last.createdAt) - Date.parse(event.createdAt) <
+                    10 * 60 * 1000
+                ) {
+                  last.count = (last.count || 1) + 1;
+                  last.fields = [...new Set([...last.fields, ...event.fields])];
+                  last.summary = `Edited ${last.fields.join(', ')}`;
+                  last.firstAt = event.createdAt;
+                } else entries.push(event);
+              }
+          }
+        }
+        res.json({ entries, nextCursor: more ? cursor : null });
+      });
       app.get('/api/audit/:sequence', administrator, (req, res) => {
         const row = db
           .prepare('SELECT * FROM app_audit WHERE sequence=?')

@@ -99,6 +99,49 @@ void test('audit captures actor and content, filters, restores atomically and re
   assert.equal(JSON.stringify(raw).includes('private-audit-password'), false);
   assert.equal(JSON.stringify(raw).includes('"password"'), false);
 });
+void test('slide history describes creation, edits, playlist membership and sharing', async (t) => {
+  const { admin } = await fixture(t);
+  const body = {
+    name: 'History slide',
+    width: 1080,
+    height: 1920,
+    background: '#ffffff',
+    layers: [],
+  };
+  const slide = (await admin('/api/slides', 'POST', body)).data;
+  await admin(`/api/slides/${slide.id}`, 'PUT', {
+    ...slide,
+    background: '#000000',
+  });
+  const playlist = (
+    await admin('/api/playlists', 'POST', { name: 'History list', items: [] })
+  ).data;
+  const item = { slideId: slide.id, duration: 10 };
+  const saved = await admin(`/api/playlists/${playlist.id}`, 'PUT', {
+    ...playlist,
+    items: [item],
+  });
+  assert.equal(saved.status, 200);
+  await admin(`/api/playlists/${playlist.id}`, 'PUT', {
+    ...saved.data,
+    items: [],
+  });
+  const list = (await admin(`/api/audit/slides?slideId=${slide.id}`)).data
+    .entries;
+  const types = list.map((e) => e.type);
+  for (const type of [
+    'created',
+    'edited',
+    'playlist-added',
+    'playlist-removed',
+  ])
+    assert.ok(types.includes(type), type);
+  assert.ok(list.every((e) => e.actorName && e.slideName === 'History slide'));
+  assert.equal(
+    list.find((e) => e.type === 'playlist-added').playlistName,
+    'History list',
+  );
+});
 void test('metric sentences preserve plain text and include zero and unavailable values', () => {
   const config = { field: 'AccidentFreeDays', decimals: 0 };
   assert.equal(

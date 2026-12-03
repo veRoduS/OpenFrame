@@ -1,6 +1,7 @@
 import { siteContentIds } from './site-content.mjs';
 import { BulkSlideAccessDialog } from './bulk-slide-access';
 import { AuditHistory } from './audit-history';
+import { SlideHistoryDialog } from './slide-history';
 import { HomeFocusSettings } from './home-focus-settings';
 import { focusHomeLibrary } from './home-focus';
 import { StoreSwitcher } from './store-switcher';
@@ -102,6 +103,7 @@ import {
   AlignVerticalJustifyEnd,
   Layers,
   SkipForward,
+  History,
   X,
 } from 'lucide-react';
 import {
@@ -392,6 +394,11 @@ export default function App() {
     }
   }, [screenLayout]);
   const [taggedSlide, setTaggedSlide] = useState<Slide | null>(null);
+  const [slideHistory, setSlideHistory] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [slideHistoryOpen, setSlideHistoryOpen] = useState(false);
   useEffect(() => {
     try {
       localStorage.setItem('openframe.slides.sort', slideSort);
@@ -1281,6 +1288,17 @@ export default function App() {
                   <h1>{viewInfo[view].title}</h1>
                 </div>
                 <div className="heading-actions">
+                  {view === 'slides' && adminControls && (
+                    <button
+                      onClick={() => {
+                        setSlideHistory(null);
+                        setSlideHistoryOpen(true);
+                      }}
+                    >
+                      <History size={18} />
+                      History
+                    </button>
+                  )}
                   {view === 'slides' && (
                     <button
                       className="primary"
@@ -1632,6 +1650,20 @@ export default function App() {
                                     >
                                       <Copy size={16} />
                                     </IconButton>
+                                    {adminControls && (
+                                      <IconButton
+                                        label={`History of ${slide.name}`}
+                                        onClick={() => {
+                                          setSlideHistory({
+                                            id: slide.id,
+                                            name: slide.name,
+                                          });
+                                          setSlideHistoryOpen(true);
+                                        }}
+                                      >
+                                        <History size={16} />
+                                      </IconButton>
+                                    )}
                                     {!slide.readOnly && (
                                       <IconButton
                                         label={`Delete ${slide.name}`}
@@ -2472,6 +2504,11 @@ export default function App() {
               refresh={refresh}
             />
           )}
+          <SlideHistoryDialog
+            open={slideHistoryOpen}
+            slide={slideHistory}
+            onClose={() => setSlideHistoryOpen(false)}
+          />
           <SlideTagsDialog
             slide={taggedSlide}
             existingTags={[
