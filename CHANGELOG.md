@@ -2,6 +2,10 @@
 
 Versions follow the project's [milestone policy](docs/releases.md), not feature-based SemVer increments. Entries are local development history unless identified by a published Git tag/release. No historical release dates or GitHub publications are implied.
 
+## [0.36.1] - 2026-12-03
+
+- Home store for multi-store users, public slides visible in every store view, Tags/Access hidden on view-only items, admin Stale content report
+
 ## [0.36.0] - 2026-12-03
 
 - Playlist and screen history, text box resizing and Text toolbar, imported pictures tied to their slide, merged home workspace picker

@@ -121,6 +121,7 @@ export type AccessTag = {
 };
 export type LibraryOrganization = {
   readOnly?: boolean;
+  canShare?: boolean;
   managingGroupId?: string | null;
   folderId?: string | null;
   tags?: string[];
@@ -204,6 +205,7 @@ export function playlistDuration(playlist: Playlist) {
   );
 }
 export type Asset = {
+  canShare?: boolean;
   // Imported slide images: usable in slides but kept out of the Media list.
   hidden?: boolean;
   slideId?: string;
@@ -248,6 +250,7 @@ export type Site = {
   archivedAt: string | null;
 };
 export type Device = {
+  canShare?: boolean;
   canApprove?: boolean;
   siteRevision?: number;
   siteTransfer?: {

@@ -1,3 +1,4 @@
+import { mountStale } from './stale.mjs';
 import { createAudit } from './audit.mjs';
 import {
   mountSites,
@@ -368,6 +369,7 @@ export function createApp({
   app.use((req, res, next) => audit.middleware(req, res, next));
   accounts.mount(app, rateLimit);
   mountSites(app, { db, administrator, accounts });
+  mountStale(app, { db, administrator });
   const vault = mountScreenSetup(app, {
     admin: administrator,
     db,
@@ -927,11 +929,9 @@ export function createApp({
       return {
         ...item,
         ...(kind === 'slide'
-          ? {
-              isPublic: accounts.isPublic(kind, item.id),
-              canShare: !!canShare(req.user, kind, item.id),
-            }
+          ? { isPublic: accounts.isPublic(kind, item.id) }
           : {}),
+        canShare: !!canShare(req.user, kind, item.id),
         readOnly: !accounts.canEdit(req.user, kind, item.id),
         managingGroupId:
           db

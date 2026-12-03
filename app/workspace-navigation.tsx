@@ -6,6 +6,7 @@ export const workspaceRoutes = {
   playlists: '/dashboard/playlists',
   devices: '/dashboard/screens',
   media: '/dashboard/media',
+  stale: '/dashboard/stale',
   accounts: '/dashboard/users',
   password: '/dashboard/password',
   settings: '/dashboard/settings',

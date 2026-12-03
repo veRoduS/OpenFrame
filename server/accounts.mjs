@@ -105,7 +105,19 @@ export function createAccounts(db) {
       }));
   }
   function homePreference(user) {
-    if (user.role !== 'admin' || user.username === 'admin') return null;
+    if (user.username === 'admin' || user.disabled) return null;
+    if (user.role !== 'admin') {
+      // A regular user's home is one of their own stores.
+      const saved = db
+        .prepare('SELECT siteId FROM user_home_preferences WHERE userId=?')
+        .get(user.id);
+      const store = saved?.siteId
+        ? userStores(user).find((s) => s.siteId === saved.siteId)
+        : null;
+      return store
+        ? { siteId: store.siteId, groupId: store.groupId, label: store.label }
+        : null;
+    }
     const saved = db
       .prepare('SELECT * FROM user_home_preferences WHERE userId=?')
       .get(user.id);
@@ -572,7 +584,27 @@ export function createAccounts(db) {
       res.clearCookie('openframe_session', { path: '/' });
       res.json({ ok: true });
     });
-    app.patch('/api/account/home', administrator, (req, res) => {
+    app.patch('/api/account/home', admin, (req, res) => {
+      if (req.user.role !== 'admin') {
+        const input = z
+          .object({ siteId: z.uuid().nullable().default(null) })
+          .strict()
+          .parse(req.body);
+        if (
+          input.siteId &&
+          !userStores(req.user).some((s) => s.siteId === input.siteId)
+        )
+          throw fail(400, 'Choose one of your stores');
+        if (input.siteId)
+          db.prepare(
+            'INSERT INTO user_home_preferences(userId,siteId,groupId) VALUES (?,?,NULL) ON CONFLICT(userId) DO UPDATE SET siteId=excluded.siteId,groupId=NULL',
+          ).run(req.user.id, input.siteId);
+        else
+          db.prepare('DELETE FROM user_home_preferences WHERE userId=?').run(
+            req.user.id,
+          );
+        return res.json({ home: homePreference(req.user) });
+      }
       if (req.user.username === 'admin')
         throw fail(
           403,
