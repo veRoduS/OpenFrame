@@ -35,7 +35,7 @@ async function fixture(t) {
     instance.db.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  return { admin, client, db: instance.db };
+  return { admin, client, origin, db: instance.db };
 }
 void test('audit captures actor and content, filters, restores atomically and rejects newer edits', async (t) => {
   const { admin, client, db } = await fixture(t);
@@ -143,7 +143,7 @@ void test('slide history describes creation, edits, playlist membership and shar
   );
 });
 void test('playlist and screen history describe slide, publishing, playlist and command changes', async (t) => {
-  const { admin, client } = await fixture(t);
+  const { admin, client, origin } = await fixture(t);
   const slide = (
     await admin('/api/slides', 'POST', {
       name: 'Menu slide',
@@ -192,6 +192,19 @@ void test('playlist and screen history describe slide, publishing, playlist and 
     playlistId: playlist.id,
   });
   await admin(`/api/devices/${device.id}/command`, 'POST', { type: 'refresh' });
+  // Player heartbeats (status, last seen, command acknowledgement) are not
+  // history worth showing.
+  for (let beat = 0; beat < 2; beat++) {
+    const sync = await fetch(`${origin}/api/player/sync`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${enrolled.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(sync.status, 200, await sync.text());
+  }
   const dlist = (
     await admin(`/api/audit/history?kind=device&id=${device.id}`)
   ).data.entries.map((e) => e.summary);
@@ -203,6 +216,7 @@ void test('playlist and screen history describe slide, publishing, playlist and 
     dlist.some((s) => /Queued refresh/.test(s)),
     dlist.join('|'),
   );
+  assert.ok(!dlist.some((s) => /Edited/.test(s)), dlist.join('|'));
   assert.equal((await client()('/api/audit/history?kind=device')).status, 401);
 });
 void test('metric sentences preserve plain text and include zero and unavailable values', () => {

@@ -1034,11 +1034,9 @@ export function createApp({
           }),
         ),
       assets: allRecords('asset')
-        .filter((asset) =>
-          asset.hidden
-            ? req.user.role === 'admin'
-            : accounts.canViewAsset(req.user, asset.id),
-        )
+        // Imported (hidden) pictures are still sent to whoever can see their
+        // slide so it renders; the Media page itself never lists them.
+        .filter((asset) => accounts.canViewAsset(req.user, asset.id))
         .map((asset) => ({
           ...withGroups('asset', publicAsset(asset)),
           readOnly: !accounts.can(req.user, 'asset', asset.id),
@@ -1287,18 +1285,53 @@ export function createApp({
         409,
         'Remove this slide from playlist drafts and publish their updated versions first',
       );
-    remove('slide', req.params.id);
     // Pictures created by a PowerPoint import live and die with their slide.
-    for (const asset of allRecords('asset').filter(
+    // A duplicated slide shares them, so they pass to a remaining user instead.
+    const owned = allRecords('asset').filter(
       (a) => a.slideId === req.params.id,
-    )) {
-      remove('asset', asset.id);
+    );
+    const users = (assetId) => {
+      const uses = (slide) =>
+        slide?.id !== req.params.id &&
+        slide?.layers?.some((layer) => layer.assetId === assetId);
+      return (
+        allRecords('slide').find(uses) ||
+        allRecords('playlist')
+          .flatMap((p) => p.published?.items || [])
+          .map((item) => item.slide)
+          .find(uses)
+      );
+    };
+    const orphaned = [];
+    db.exec('SAVEPOINT slide_delete');
+    try {
+      remove('slide', req.params.id);
+      for (const asset of owned) {
+        const heir = users(asset.id);
+        if (heir) {
+          put('asset', { ...asset, slideId: heir.id });
+          continue;
+        }
+        remove('asset', asset.id);
+        for (const table of ['resource_access', 'resource_grants'])
+          db.prepare(`DELETE FROM ${table} WHERE kind=? AND id=?`).run(
+            'asset',
+            asset.id,
+          );
+        orphaned.push(asset);
+      }
+      db.exec('RELEASE slide_delete');
+    } catch (error) {
+      db.exec('ROLLBACK TO slide_delete; RELEASE slide_delete');
+      throw error;
+    }
+    for (const asset of orphaned)
       try {
         unlinkSync(path.join(root, 'media', asset.filename));
-      } catch {
-        /* The file may already be gone. */
+      } catch (error) {
+        if (error.code !== 'ENOENT')
+          console.error('Imported image file could not be removed', error);
       }
-    }
     res.json({ ok: true });
   });
   function validatePlaylist(body, previous = null, allowFork = false) {

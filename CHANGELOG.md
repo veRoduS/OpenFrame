@@ -2,6 +2,10 @@
 
 Versions follow the project's [milestone policy](docs/releases.md), not feature-based SemVer increments. Entries are local development history unless identified by a published Git tag/release. No historical release dates or GitHub publications are implied.
 
+## [0.35.6] - 2026-12-03
+
+- Review fixes: imported pictures render for anyone who can see their slide, and pass to a duplicate instead of being deleted with the original
+
 ## [0.35.5] - 2026-12-03
 
 - Home workspace picker merges stores and groups into one tree
