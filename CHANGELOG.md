@@ -2,6 +2,10 @@
 
 Versions follow the project's [milestone policy](docs/releases.md), not feature-based SemVer increments. Entries are local development history unless identified by a published Git tag/release. No historical release dates or GitHub publications are implied.
 
+## [0.35.0] - 2026-12-03
+
+- Release multi-store users with a store selector, admin slide history, PowerPoint/Canva import and public slides
+
 ## [0.34.4] - 2026-12-03
 
 - Add a Public checkbox on slides so any signed-in user can view and use them in their own playlists
