@@ -1,5 +1,9 @@
 # Validation record
 
+## Approved milestone preparation — server 0.36.0 / player 0.15.10
+
+The owner approved this milestone on December 3, 2026. It publishes local revisions 0.35.1 to 0.35.6 (playlist and screen history, Central-time history, text box resizing and Text toolbar, imported pictures tied to their slide, merged home workspace picker). Lint, TypeScript, the production build, 297 Node tests and the browser suites run by CI pass in Chromium on Linux. The home-focus, sites, ui-layout, weather, widgets, workspace-ui and player-connectivity browser suites fail identically on 0.35.0 and are not run by CI; they were left as found. The compatibility review at server 0.36.0 covers the server-only changes. Image publication is a result of the tag workflow; no GitHub Release is allowlisted for this milestone. Physical Pi and TV acceptance, browsers other than Chromium, and deployment to a running server are not established.
+
 ## Approved milestone preparation — server 0.35.0 / player 0.15.10
 
 The owner approved this milestone and its latest release on December 3, 2026. It publishes local revisions 0.34.1 to 0.34.4 (multi-store users, slide history, PowerPoint import, public slides). The PowerPoint importer was tested only against generated sample decks, and the new screens were not exercised in a browser. The compatibility review at server 0.34.4 covers the additive browser-API changes. Image publication and the GitHub Release are results of the tag workflow. Physical Pi and TV acceptance, browsers other than Chromium, and deployment to a running server are not established.
