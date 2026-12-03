@@ -2,6 +2,10 @@
 
 Versions follow the project's [milestone policy](docs/releases.md), not feature-based SemVer increments. Entries are local development history unless identified by a published Git tag/release. No historical release dates or GitHub publications are implied.
 
+## [0.35.2] - 2026-12-03
+
+- Add a bottom-right resize handle to text boxes and tidy the Text toolbar (icons, grouping, no wrapping)
+
 ## [0.35.1] - 2026-12-03
 
 - Rework the Public switch, show history times in US Central time, and add History to Playlists and Screens

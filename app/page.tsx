@@ -3639,7 +3639,10 @@ function Editor({
             </select>
           </fieldset>
           {current?.type === 'text' && (
-            <fieldset disabled={current.lockMode === 'full'}>
+            <fieldset
+              className="ribbon-text"
+              disabled={current.lockMode === 'full'}
+            >
               <legend>Text</legend>
               <select
                 aria-label="Toolbar font"
@@ -3670,14 +3673,8 @@ function Editor({
                   </option>
                 ))}
               </select>
-              <button
-                aria-label="Fit text to box"
-                aria-pressed={!!current.autoSize}
-                onClick={() => patchLayer({ autoSize: !current.autoSize })}
-              >
-                Auto fit
-              </button>
               <input
+                className="ribbon-size"
                 aria-label="Toolbar font size"
                 title="Font size"
                 type="number"
@@ -3693,52 +3690,91 @@ function Editor({
                 }
               />
               <button
-                aria-label="Toolbar bold"
-                aria-pressed={current.bold}
-                onClick={() => patchLayer({ bold: !current.bold })}
+                className="ribbon-auto"
+                aria-label="Fit text to box"
+                title="Shrink or grow the text to fill the box"
+                aria-pressed={!!current.autoSize}
+                onClick={() => patchLayer({ autoSize: !current.autoSize })}
               >
-                <b>B</b>
+                Auto fit
               </button>
-              <button
-                aria-label="Italic"
-                aria-pressed={!!current.italic}
-                onClick={() => patchLayer({ italic: !current.italic })}
-              >
-                <i>I</i>
-              </button>
-              <button
-                aria-label="Underline"
-                aria-pressed={!!current.underline}
-                onClick={() => patchLayer({ underline: !current.underline })}
-              >
-                <u>U</u>
-              </button>
+              <fieldset className="ribbon-group" aria-label="Text style">
+                <button
+                  className="ribbon-icon"
+                  aria-label="Toolbar bold"
+                  title="Bold"
+                  aria-pressed={current.bold}
+                  onClick={() => patchLayer({ bold: !current.bold })}
+                >
+                  <b>B</b>
+                </button>
+                <button
+                  className="ribbon-icon"
+                  aria-label="Italic"
+                  title="Italic"
+                  aria-pressed={!!current.italic}
+                  onClick={() => patchLayer({ italic: !current.italic })}
+                >
+                  <i>I</i>
+                </button>
+                <button
+                  className="ribbon-icon"
+                  aria-label="Underline"
+                  title="Underline"
+                  aria-pressed={!!current.underline}
+                  onClick={() => patchLayer({ underline: !current.underline })}
+                >
+                  <u>U</u>
+                </button>
+              </fieldset>
+              <span className="ribbon-color" title="Text color">
+                <span
+                  className="ribbon-color-letter"
+                  aria-hidden="true"
+                  style={{ borderBottomColor: current.color }}
+                >
+                  A
+                </span>
+                <input
+                  aria-label="Toolbar text color"
+                  type="color"
+                  value={current.color}
+                  onChange={(e) => patchLayer({ color: e.target.value })}
+                />
+              </span>
               <select
+                className="ribbon-spacing"
                 aria-label="Line spacing"
+                title="Line spacing"
                 value={current.lineSpacing || 1.15}
                 onChange={(e) => patchLayer({ lineSpacing: +e.target.value })}
               >
                 {[1, 1.15, 1.5, 2, 3].map((spacing) => (
                   <option key={spacing} value={spacing}>
-                    {spacing}× spacing
+                    Spacing {spacing}×
                   </option>
                 ))}
               </select>
-              <input
-                aria-label="Toolbar text color"
-                type="color"
-                value={current.color}
-                onChange={(e) => patchLayer({ color: e.target.value })}
-              />
-              {(['left', 'center', 'right'] as const).map((align) => (
-                <button
-                  key={align}
-                  aria-pressed={current.align === align}
-                  onClick={() => patchLayer({ align })}
-                >
-                  {align}
-                </button>
-              ))}
+              <fieldset className="ribbon-group" aria-label="Alignment">
+                {(
+                  [
+                    ['left', AlignLeft],
+                    ['center', AlignCenter],
+                    ['right', AlignRight],
+                  ] as const
+                ).map(([align, Icon]) => (
+                  <button
+                    key={align}
+                    className="ribbon-icon"
+                    aria-label={`Align ${align}`}
+                    title={`Align ${align}`}
+                    aria-pressed={current.align === align}
+                    onClick={() => patchLayer({ align })}
+                  >
+                    <Icon size={17} />
+                  </button>
+                ))}
+              </fieldset>
             </fieldset>
           )}
           <fieldset>

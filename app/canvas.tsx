@@ -524,6 +524,7 @@ export function SlideCanvas({
               l.id === selected &&
               l.lockMode !== 'full' &&
               [
+                'text',
                 'image',
                 'clock',
                 'counter',
@@ -534,7 +535,7 @@ export function SlideCanvas({
               ].includes(l.type),
           )
           .map((layer) =>
-            (layer.lockMode === 'movement'
+            (layer.lockMode === 'movement' || layer.type === 'text'
               ? (['se'] as const)
               : (['nw', 'ne', 'sw', 'se'] as const)
             ).map((corner) => (
