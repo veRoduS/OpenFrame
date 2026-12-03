@@ -944,12 +944,44 @@ button[data-variant='destructive']:hover:not(:disabled) {
   width: 100%;
   min-width: 0;
 }
-.slide-public-toggle {
+.slide-public-toggle[aria-checked='true'] {
+  background: #e3f1e8;
+  border-color: #216c49;
+  color: #17613d;
+}
+.slide-public-toggle[aria-checked='true'] > span {
+  color: #17613d;
+  font-weight: 700;
+}
+.metadata-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  cursor: pointer;
+  border: 1px solid #dbe1dd;
+  border-radius: 6px;
 }
-.slide-public-toggle input {
+.history-list {
+  list-style: none;
   margin: 0;
+  padding: 0;
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  display: grid;
+  gap: 0;
+}
+.history-list li {
+  padding: 10px 2px;
+  border-bottom: 1px solid #e0e6e1;
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+.history-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.history-line time {
+  color: #586b5f;
+  font-size: 12px;
 }

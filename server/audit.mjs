@@ -225,8 +225,8 @@ export function createAudit(db) {
           nextCursor: rows.length > 50 ? entries.at(-1).sequence : null,
         });
       });
-      // Readable slide history: slide create/edit/delete, playlist add/remove
-      // (derived from playlist item changes) and sharing changes.
+      // Readable history for slides, playlists and screens, derived from the
+      // audit log (no extra storage).
       const parse = (json) => {
         if (!json) return null;
         try {
@@ -239,25 +239,48 @@ export function createAudit(db) {
         }
       };
       const slideIds = (row) =>
-        new Set((row?.body?.items || []).map((i) => i.slideId).filter(Boolean));
-      const slideName = (id) =>
+        (row?.body?.items || []).map((i) => i.slideId).filter(Boolean);
+      const lastName = (kind, id) =>
         db
           .prepare(
-            "SELECT resourceName FROM app_audit WHERE resourceKind='slide' AND resourceId=? ORDER BY sequence DESC LIMIT 1",
+            "SELECT resourceName FROM app_audit WHERE tableName='records' AND resourceKind=? AND resourceId=? ORDER BY sequence DESC LIMIT 1",
           )
-          .get(id)?.resourceName || id;
+          .get(kind, id)?.resourceName || 'an item';
       const subjectName = (grant) =>
         grant.userId
           ? db.prepare('SELECT name FROM users WHERE id=?').get(grant.userId)
               ?.name || 'a user'
           : db.prepare('SELECT name FROM groups WHERE id=?').get(grant.groupId)
               ?.name || 'a group';
-      const ignored = new Set(['updatedAt', 'createdAt', 'revision']);
+      const ignored = new Set([
+        'updatedAt',
+        'createdAt',
+        'revision',
+        'siteRevision',
+        'siteTransfer',
+        // Recorded separately as "Changed managing group".
+        'managingGroupId',
+      ]);
       const label = (key) =>
         key === 'layers'
           ? 'content'
-          : key.replace(/([A-Z])/g, ' $1').toLowerCase();
-      function describe(row) {
+          : key === 'playlistId'
+            ? 'playlist'
+            : key.replace(/([A-Z])/g, ' $1').toLowerCase();
+      const changedKeys = (before, after) =>
+        [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+          (k) =>
+            !ignored.has(k) &&
+            JSON.stringify(before[k] ?? null) !==
+              JSON.stringify(after[k] ?? null),
+        );
+      const siteName = (id) =>
+        db
+          .prepare('SELECT siteNumber,name FROM sites WHERE id=?')
+          .get(id || '');
+      // scope: 'slide' | 'playlist' | 'device'. One event per change that
+      // matters to that kind of item (a playlist edit may touch several slides).
+      function describe(row, scope) {
         const before = parse(row.beforeJson);
         const after = parse(row.afterJson);
         const base = {
@@ -266,162 +289,299 @@ export function createAudit(db) {
           actorId: row.actorId,
           actorName: row.actorName,
         };
-        if (row.tableName === 'records' && row.resourceKind === 'slide') {
-          if (!before)
+        const own = (type, summary, extra = {}) => ({
+          ...base,
+          type,
+          itemId: row.resourceId,
+          itemName:
+            row.resourceKind === scope
+              ? row.resourceName
+              : lastName(row.resourceKind, row.resourceId),
+          summary,
+          ...extra,
+        });
+        if (row.tableName === 'records' && row.resourceKind === scope) {
+          if (!before) {
+            const noun = {
+              slide: 'slide',
+              playlist: 'playlist',
+              device: 'screen',
+            }[scope];
             return [
-              {
-                ...base,
-                type: 'created',
-                slideId: row.resourceId,
-                slideName: row.resourceName,
-                summary: 'Created slide',
-              },
+              own(
+                'created',
+                scope === 'device' ? 'Screen enrolled' : `Created ${noun}`,
+              ),
             ];
+          }
           if (!after)
             return [
-              {
-                ...base,
-                type: 'deleted',
-                slideId: row.resourceId,
-                slideName: row.resourceName,
-                summary: 'Deleted slide',
-              },
+              own(
+                'deleted',
+                scope === 'device' ? 'Removed screen' : `Deleted ${scope}`,
+              ),
             ];
-          const changed = [
-            ...new Set([
-              ...Object.keys(before.body),
-              ...Object.keys(after.body),
-            ]),
-          ].filter(
-            (k) =>
-              !ignored.has(k) &&
-              JSON.stringify(before.body[k]) !== JSON.stringify(after.body[k]),
-          );
-          if (!changed.length) return [];
-          return [
-            {
-              ...base,
-              type: 'edited',
-              slideId: row.resourceId,
-              slideName: row.resourceName,
-              fields: changed.map(label),
-              summary: `Edited ${changed.map(label).join(', ')}`,
-            },
-          ];
-        }
-        if (row.tableName === 'records' && row.resourceKind === 'playlist') {
-          const was = slideIds(before);
-          const now = slideIds(after);
+          if (scope === 'slide') {
+            const changed = changedKeys(before.body, after.body);
+            if (!changed.length) return [];
+            return [
+              own('edited', `Edited ${changed.map(label).join(', ')}`, {
+                fields: changed.map(label),
+              }),
+            ];
+          }
           const events = [];
-          for (const id of now)
-            if (!was.has(id))
-              events.push({
-                ...base,
-                type: 'playlist-added',
-                slideId: id,
-                slideName: slideName(id),
-                playlistId: row.resourceId,
-                playlistName: row.resourceName,
-                summary: `Added to playlist ${row.resourceName}`,
-              });
-          for (const id of was)
-            if (!now.has(id))
-              events.push({
-                ...base,
-                type: 'playlist-removed',
-                slideId: id,
-                slideName: slideName(id),
-                playlistId: row.resourceId,
-                playlistName: row.resourceName,
-                summary: after
-                  ? `Removed from playlist ${row.resourceName}`
-                  : `Removed by deleting playlist ${row.resourceName}`,
-              });
+          if (scope === 'playlist') {
+            const was = slideIds(before);
+            const now = slideIds(after);
+            for (const id of new Set(now))
+              if (!was.includes(id))
+                events.push(
+                  own('slide-added', `Added slide ${lastName('slide', id)}`),
+                );
+            for (const id of new Set(was))
+              if (!now.includes(id))
+                events.push(
+                  own(
+                    'slide-removed',
+                    `Removed slide ${lastName('slide', id)}`,
+                  ),
+                );
+            if (
+              !events.length &&
+              JSON.stringify(before.body.items) !==
+                JSON.stringify(after.body.items)
+            )
+              events.push(own('edited', 'Changed slide order or timing'));
+            if (before.body.name !== after.body.name)
+              events.push(
+                own(
+                  'renamed',
+                  `Renamed from “${before.body.name}” to “${after.body.name}”`,
+                ),
+              );
+            if (
+              JSON.stringify(before.body.published) !==
+              JSON.stringify(after.body.published)
+            )
+              events.push(
+                own(
+                  after.body.published ? 'published' : 'unpublished',
+                  after.body.published?.revision
+                    ? `Published revision ${after.body.published.revision}`
+                    : after.body.published
+                      ? 'Published'
+                      : 'Unpublished',
+                ),
+              );
+            const rest = changedKeys(before.body, after.body).filter(
+              (k) => !['items', 'name', 'published'].includes(k),
+            );
+            if (rest.length)
+              events.push(
+                own('edited', `Edited ${rest.map(label).join(', ')}`),
+              );
+            return events;
+          }
+          // Screens: name, playlist, approval, rotation, store, commands.
+          if (before.body.name !== after.body.name)
+            events.push(
+              own(
+                'renamed',
+                `Renamed from “${before.body.name}” to “${after.body.name}”`,
+              ),
+            );
+          if (before.body.playlistId !== after.body.playlistId)
+            events.push(
+              own(
+                'playlist',
+                after.body.playlistId
+                  ? `Playlist set to ${lastName('playlist', after.body.playlistId)}`
+                  : 'Playlist unassigned',
+              ),
+            );
+          if (!before.body.approved && after.body.approved)
+            events.push(own('approved', 'Approved screen'));
+          if (before.body.siteId !== after.body.siteId) {
+            const site = siteName(after.body.siteId);
+            events.push(
+              own(
+                'store',
+                site
+                  ? `Moved to store ${site.siteNumber} · ${site.name}`
+                  : 'Removed from its store',
+              ),
+            );
+          }
+          if (before.body.blank !== after.body.blank)
+            events.push(
+              own(
+                'blank',
+                after.body.blank
+                  ? 'Blanked the screen'
+                  : 'Un-blanked the screen',
+              ),
+            );
+          if (
+            JSON.stringify(before.body.command) !==
+              JSON.stringify(after.body.command) &&
+            after.body.command
+          )
+            events.push(
+              own(
+                'command',
+                `Queued ${after.body.command.type || after.body.command.name || 'a command'}`,
+              ),
+            );
+          const rest = changedKeys(before.body, after.body).filter(
+            (k) =>
+              ![
+                'name',
+                'playlistId',
+                'approved',
+                'siteId',
+                'blank',
+                'command',
+              ].includes(k),
+          );
+          if (rest.length)
+            events.push(own('edited', `Edited ${rest.map(label).join(', ')}`));
           return events;
         }
         if (
-          row.tableName === 'resource_grants' &&
-          row.resourceKind === 'slide'
+          scope === 'slide' &&
+          row.tableName === 'records' &&
+          row.resourceKind === 'playlist'
         ) {
+          const was = new Set(slideIds(before));
+          const now = new Set(slideIds(after));
+          const events = [];
+          const where = (id, type, summary) => ({
+            ...base,
+            type,
+            itemId: id,
+            itemName: lastName('slide', id),
+            playlistId: row.resourceId,
+            playlistName: row.resourceName,
+            summary,
+          });
+          for (const id of now)
+            if (!was.has(id))
+              events.push(
+                where(
+                  id,
+                  'playlist-added',
+                  `Added to playlist ${row.resourceName}`,
+                ),
+              );
+          for (const id of was)
+            if (!now.has(id))
+              events.push(
+                where(
+                  id,
+                  'playlist-removed',
+                  after
+                    ? `Removed from playlist ${row.resourceName}`
+                    : `Removed by deleting playlist ${row.resourceName}`,
+                ),
+              );
+          return events;
+        }
+        if (row.resourceKind !== scope) return [];
+        if (row.tableName === 'resource_grants') {
           const grant = after || before;
           return [
-            {
-              ...base,
-              type: after ? 'shared' : 'unshared',
-              slideId: row.resourceId,
-              slideName: slideName(row.resourceId),
-              summary: `${after ? 'Shared with' : 'Stopped sharing with'} ${subjectName(grant)}`,
-            },
+            own(
+              after ? 'shared' : 'unshared',
+              `${after ? 'Shared with' : 'Stopped sharing with'} ${subjectName(grant)}`,
+            ),
           ];
         }
-        if (row.tableName === 'resource_public' && row.resourceKind === 'slide')
+        if (row.tableName === 'resource_public')
           return [
-            {
-              ...base,
-              type: after ? 'public' : 'private',
-              slideId: row.resourceId,
-              slideName: slideName(row.resourceId),
-              summary: after
+            own(
+              after ? 'public' : 'private',
+              after
                 ? 'Made public (visible to everyone)'
                 : 'Made private again',
-            },
+            ),
           ];
-        if (
-          row.tableName === 'resource_management' &&
-          row.resourceKind === 'slide'
-        )
-          return [
-            {
-              ...base,
-              type: 'managed',
-              slideId: row.resourceId,
-              slideName: slideName(row.resourceId),
-              summary: 'Changed managing group',
-            },
-          ];
+        if (row.tableName === 'resource_management')
+          return [own('managed', 'Changed managing group')];
         return [];
       }
-      app.get('/api/audit/slides', administrator, (req, res) => {
+      const scopes = {
+        slide: {
+          kinds: "('slide','playlist')",
+          tables:
+            "('records','resource_grants','resource_management','resource_public')",
+        },
+        playlist: {
+          kinds: "('playlist')",
+          tables: "('records','resource_grants','resource_management')",
+        },
+        device: {
+          kinds: "('device')",
+          tables: "('records','resource_grants')",
+        },
+      };
+      function history(query, res) {
         const q = z
           .object({
-            slideId: z.string().max(100).default(''),
+            kind: z.enum(['slide', 'playlist', 'device']).default('slide'),
+            id: z.string().max(100).default(''),
             before: z.coerce.number().int().positive().optional(),
           })
-          .parse(req.query);
+          .parse(query);
+        const scope = scopes[q.kind];
         const entries = [];
         let cursor = q.before || null;
         let more = true;
         while (more && entries.length < 50) {
           const rows = db
             .prepare(
-              `SELECT * FROM app_audit WHERE resourceKind IN ('slide','playlist') AND tableName IN ('records','resource_grants','resource_management','resource_public') AND (? IS NULL OR sequence<?) ORDER BY sequence DESC LIMIT 200`,
+              `SELECT * FROM app_audit WHERE resourceKind IN ${scope.kinds} AND tableName IN ${scope.tables} AND (? IS NULL OR sequence<?) ORDER BY sequence DESC LIMIT 200`,
             )
             .all(cursor, cursor);
           more = rows.length === 200;
           for (const row of rows) {
             cursor = row.sequence;
-            for (const event of describe(row))
-              if (!q.slideId || event.slideId === q.slideId) {
+            for (const event of describe(row, q.kind))
+              if (!q.id || event.itemId === q.id) {
                 // Merge rapid consecutive edits (e.g. autosave) by one person.
                 const last = entries.at(-1);
                 if (
                   event.type === 'edited' &&
                   last?.type === 'edited' &&
-                  last.slideId === event.slideId &&
+                  last.itemId === event.itemId &&
                   last.actorId === event.actorId &&
                   Date.parse(last.createdAt) - Date.parse(event.createdAt) <
                     10 * 60 * 1000
                 ) {
                   last.count = (last.count || 1) + 1;
-                  last.fields = [...new Set([...last.fields, ...event.fields])];
-                  last.summary = `Edited ${last.fields.join(', ')}`;
                   last.firstAt = event.createdAt;
+                  if (last.fields && event.fields) {
+                    last.fields = [
+                      ...new Set([...last.fields, ...event.fields]),
+                    ];
+                    last.summary = `Edited ${last.fields.join(', ')}`;
+                  }
                 } else entries.push(event);
               }
           }
         }
         res.json({ entries, nextCursor: more ? cursor : null });
-      });
+      }
+      app.get('/api/audit/history', administrator, (req, res) =>
+        history(req.query, res),
+      );
+      // Kept for the first slide-history release.
+      app.get('/api/audit/slides', administrator, (req, res) =>
+        history(
+          { kind: 'slide', id: req.query.slideId, before: req.query.before },
+          res,
+        ),
+      );
       app.get('/api/audit/:sequence', administrator, (req, res) => {
         const row = db
           .prepare('SELECT * FROM app_audit WHERE sequence=?')

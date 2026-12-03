@@ -36,21 +36,21 @@ export function SlideMetadata({
   return (
     <div className="slide-metadata">
       {slide.canShare && onPublic ? (
-        <label
+        <button
+          type="button"
+          role="switch"
+          aria-checked={!!slide.isPublic}
+          aria-label={`Make ${slide.name} public`}
           className="metadata-placeholder slide-public-toggle"
           title="Public slides are visible to every signed-in user, who can add them to their own playlists"
+          onClick={() => onPublic(!slide.isPublic)}
         >
-          <input
-            type="checkbox"
-            checked={!!slide.isPublic}
-            aria-label={`Make ${slide.name} public`}
-            onChange={(event) => onPublic(event.target.checked)}
-          />
-          <Globe size={15} /> Public
-        </label>
+          <Globe size={15} /> Public{' '}
+          <span>{slide.isPublic ? 'On' : 'Off'}</span>
+        </button>
       ) : (
         slide.isPublic && (
-          <span className="metadata-placeholder">
+          <span className="metadata-placeholder metadata-chip">
             <Globe size={15} /> Public
           </span>
         )

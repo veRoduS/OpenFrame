@@ -1,7 +1,7 @@
 import { siteContentIds } from './site-content.mjs';
 import { BulkSlideAccessDialog } from './bulk-slide-access';
 import { AuditHistory } from './audit-history';
-import { SlideHistoryDialog } from './slide-history';
+import { HistoryDialog, type HistoryKind } from './history-dialog';
 import { PptxImport } from './pptx-import';
 import { HomeFocusSettings } from './home-focus-settings';
 import { focusHomeLibrary } from './home-focus';
@@ -395,11 +395,10 @@ export default function App() {
     }
   }, [screenLayout]);
   const [taggedSlide, setTaggedSlide] = useState<Slide | null>(null);
-  const [slideHistory, setSlideHistory] = useState<{
-    id: string;
-    name: string;
+  const [historyView, setHistoryView] = useState<{
+    kind: HistoryKind;
+    item: { id: string; name: string } | null;
   } | null>(null);
-  const [slideHistoryOpen, setSlideHistoryOpen] = useState(false);
   useEffect(() => {
     try {
       localStorage.setItem('openframe.slides.sort', slideSort);
@@ -1291,10 +1290,19 @@ export default function App() {
                 <div className="heading-actions">
                   {view === 'slides' && adminControls && (
                     <button
-                      onClick={() => {
-                        setSlideHistory(null);
-                        setSlideHistoryOpen(true);
-                      }}
+                      onClick={() =>
+                        setHistoryView({ kind: 'slide', item: null })
+                      }
+                    >
+                      <History size={18} />
+                      History
+                    </button>
+                  )}
+                  {view === 'playlists' && adminControls && (
+                    <button
+                      onClick={() =>
+                        setHistoryView({ kind: 'playlist', item: null })
+                      }
                     >
                       <History size={18} />
                       History
@@ -1353,6 +1361,14 @@ export default function App() {
                   )}
                   {view === 'devices' && adminControls && (
                     <>
+                      <button
+                        onClick={() =>
+                          setHistoryView({ kind: 'device', item: null })
+                        }
+                      >
+                        <History size={18} />
+                        History
+                      </button>
                       <button onClick={() => setSetupOpen(true)}>
                         <FileCog size={18} />
                         Screen setup
@@ -1663,13 +1679,15 @@ export default function App() {
                                     {adminControls && (
                                       <IconButton
                                         label={`History of ${slide.name}`}
-                                        onClick={() => {
-                                          setSlideHistory({
-                                            id: slide.id,
-                                            name: slide.name,
-                                          });
-                                          setSlideHistoryOpen(true);
-                                        }}
+                                        onClick={() =>
+                                          setHistoryView({
+                                            kind: 'slide',
+                                            item: {
+                                              id: slide.id,
+                                              name: slide.name,
+                                            },
+                                          })
+                                        }
                                       >
                                         <History size={16} />
                                       </IconButton>
@@ -1933,6 +1951,19 @@ export default function App() {
                                         <GitFork size={18} />
                                       </IconButton>
                                     )}
+                                    {adminControls && (
+                                      <IconButton
+                                        label={`History of ${p.name}`}
+                                        onClick={() =>
+                                          setHistoryView({
+                                            kind: 'playlist',
+                                            item: { id: p.id, name: p.name },
+                                          })
+                                        }
+                                      >
+                                        <History size={18} />
+                                      </IconButton>
+                                    )}
                                     <ManageAccessButton
                                       resourceName={p.name}
                                       tags={p.accessTags}
@@ -2098,6 +2129,12 @@ export default function App() {
                                 }, 'Site assigned. Waiting for the player to sync.')
                               }
                               canManage={adminControls}
+                              onHistory={() =>
+                                setHistoryView({
+                                  kind: 'device',
+                                  item: { id: d.id, name: d.name },
+                                })
+                              }
                               canApprove={!!d.canApprove}
                               playlists={library.playlists}
                               busy={busy}
@@ -2529,10 +2566,11 @@ export default function App() {
               refresh={refresh}
             />
           )}
-          <SlideHistoryDialog
-            open={slideHistoryOpen}
-            slide={slideHistory}
-            onClose={() => setSlideHistoryOpen(false)}
+          <HistoryDialog
+            open={!!historyView}
+            kind={historyView?.kind || 'slide'}
+            item={historyView?.item || null}
+            onClose={() => setHistoryView(null)}
           />
           <SlideTagsDialog
             slide={taggedSlide}
@@ -2746,6 +2784,7 @@ function DeviceRow({
   onCommand,
   onDelete,
   onManageAccess,
+  onHistory,
   busy,
   canManage,
   canApprove,
@@ -2763,6 +2802,7 @@ function DeviceRow({
   onCommand: (type: 'refresh' | 'reboot') => void;
   onDelete: () => void;
   onManageAccess: () => void;
+  onHistory: () => void;
   busy: boolean;
 }) {
   const [assignSite, setAssignSite] = useState('');
@@ -2970,6 +3010,14 @@ function DeviceRow({
                 tags={device.accessTags}
                 onClick={onManageAccess}
               />
+              {canManage && (
+                <IconButton
+                  label={`History of ${device.name}`}
+                  onClick={onHistory}
+                >
+                  <History size={18} />
+                </IconButton>
+              )}
               <IconButton
                 label="Refresh content"
                 disabled={busy}
