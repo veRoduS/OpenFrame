@@ -20,7 +20,10 @@ export function focusHomeLibrary(
     )?.accessGroupId;
     return !!groupId && isWithin(groups, groupId, home.groupId);
   };
-  const slides = library.slides.filter(groupMatches);
+  // Public slides belong to everyone, so every store and home sees them.
+  const slides = library.slides.filter(
+    (slide) => slide.isPublic || groupMatches(slide),
+  );
   return {
     ...library,
     slides,

@@ -910,14 +910,17 @@ export function MediaLibrary({
                       )}
                     </div>
                   </div>
-                  {!onPick && onManageAccess && !a.readOnly && (
-                    <ManageAccessButton
-                      maxTags={1}
-                      resourceName={a.name}
-                      tags={a.accessTags}
-                      onClick={() => onManageAccess(a)}
-                    />
-                  )}
+                  {!onPick &&
+                    onManageAccess &&
+                    !a.readOnly &&
+                    a.canShare !== false && (
+                      <ManageAccessButton
+                        maxTags={1}
+                        resourceName={a.name}
+                        tags={a.accessTags}
+                        onClick={() => onManageAccess(a)}
+                      />
+                    )}
                 </article>
               ))}
             </div>

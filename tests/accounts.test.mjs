@@ -404,6 +404,56 @@ void test('auth lists every active store a regular user belongs to', async (t) =
   );
 });
 
+void test('a user in several stores can save one of them as home', async (t) => {
+  const { admin, user } = await fixture(t);
+  const person = await user('home-store-user');
+  const sites = [];
+  for (const [number, name] of [
+    ['201', 'East'],
+    ['202', 'Lake'],
+    ['203', 'Other'],
+  ]) {
+    const group = (await admin('/api/groups', 'POST', { name: `${name} crew` }))
+      .data;
+    sites.push(
+      (
+        await admin('/api/sites', 'POST', {
+          siteNumber: number,
+          name,
+          accessGroupId: group.id,
+        })
+      ).data,
+    );
+    if (name !== 'Other')
+      await admin(`/api/groups/${group.id}/members/${person.user.id}`, 'PUT', {
+        role: 'member',
+      });
+  }
+  const saved = await person.call('/api/account/home', 'PATCH', {
+    siteId: sites[1].id,
+  });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.home.siteId, sites[1].id);
+  assert.equal(
+    (await person.call('/api/auth')).data.user.home.label,
+    '202 \u00b7 Lake',
+  );
+  // A store the user does not belong to is refused.
+  assert.equal(
+    (
+      await person.call('/api/account/home', 'PATCH', {
+        siteId: sites[2].id,
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (await person.call('/api/account/home', 'PATCH', { siteId: null })).status,
+    200,
+  );
+  assert.equal((await person.call('/api/auth')).data.user.home, null);
+});
+
 void test('optional home preferences belong to each non-built-in admin and never change account permissions', async (t) => {
   const { admin, user, client, db } = await fixture(t);
   const first = await user('home-admin');
@@ -433,7 +483,8 @@ void test('optional home preferences belong to each non-built-in admin and never
   assert.equal(
     (await member.call('/api/account/home', 'PATCH', { groupId: group.id }))
       .status,
-    403,
+    400,
+    'regular users can only choose one of their stores',
   );
   assert.equal(
     (await client()('/api/account/home', 'PATCH', { groupId: group.id }))
@@ -516,9 +567,15 @@ void test('optional home preferences belong to each non-built-in admin and never
   await admin(`/api/users/${first.user.id}`, 'PATCH', { role: 'user' });
   assert.equal((await first.call('/api/auth')).data.user.home, null);
   assert.equal((await first.call('/api/sites')).status, 403);
+  // As a regular user they may only clear it or pick one of their stores.
+  assert.equal(
+    (await first.call('/api/account/home', 'PATCH', { groupId: group.id }))
+      .status,
+    400,
+  );
   assert.equal(
     (await first.call('/api/account/home', 'PATCH', {})).status,
-    403,
+    200,
   );
   await admin(`/api/users/${first.user.id}`, 'PATCH', { role: 'admin' });
   assert.equal(

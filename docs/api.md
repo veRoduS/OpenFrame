@@ -59,6 +59,8 @@ All JSON responses use UTF-8. Errors are `{ "error": "message" }` with an approp
 | POST | `/api/login` | Sign in; `{username,password}` (omitted username defaults to `admin` for compatibility) |
 | POST | `/api/logout` | Revoke current session |
 | GET | `/api/library` | Slides, playlist summaries, assets, folders, device status, visible groups |
+| GET | `/api/stale` | Admin only. Unused slides, playlists and media ([stale content](stale-content.md)) |
+| PATCH | `/api/account/home` | Admins: `{siteId}` or `{groupId}`; regular users: `{siteId}` of one of their stores. `null` clears |
 | POST | `/api/slides` | Create slide |
 | PUT / DELETE | `/api/slides/:id` | Replace/delete slide; deletion blocked while used in drafts or publications |
 | POST | `/api/assets` | Upload image as multipart field `file`, optional `folderId`; GIF animation is preserved in bounded animated WebP. From a slide picker, optional `shareWithSlideId` copies that slide's user/group grants to the new asset (slide owner or admin only) |

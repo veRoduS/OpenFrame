@@ -46,7 +46,7 @@ import {
   minimumPasswordLength,
   maximumPasswordLength,
 } from '../server/password-policy.mjs';
-import { Accounts, PasswordSettings, type Auth } from './accounts';
+import { Accounts, PasswordSettings, type Auth, type User } from './accounts';
 import {
   ManageAccessButton,
   ResourceAccessDialog,
@@ -106,6 +106,7 @@ import {
   SkipForward,
   History,
   X,
+  Archive,
 } from 'lucide-react';
 import {
   Dialog,
@@ -152,6 +153,7 @@ import {
 } from './types';
 import { SlideCanvas } from './canvas';
 import { MediaLibrary } from './media-library';
+import { StaleContent } from './stale-content';
 import { FontSettings } from './font-settings';
 import { ScreenSetup } from './screen-setup';
 import { resizeLayer } from './geometry.mjs';
@@ -237,6 +239,7 @@ const viewInfo = {
   playlists: { title: 'Playlists', icon: ListVideo },
   devices: { title: 'Screens', icon: Monitor },
   media: { title: 'Media', icon: Images },
+  stale: { title: 'Stale content', icon: Archive },
   accounts: { title: 'Users & Groups', icon: Users },
   password: { title: 'My password', icon: KeyRound },
   settings: { title: 'Settings', icon: Settings },
@@ -304,15 +307,20 @@ export default function App() {
   );
   const [storeId, setStoreId] = useState('');
   const storeUserId = auth?.user?.id;
+  // A regular user's saved home store wins at sign-in; otherwise the last
+  // store chosen in this browser.
+  const homeStoreId =
+    auth?.user?.role === 'user' ? auth.user.home?.siteId || '' : '';
   useEffect(() => {
-    let saved = '';
-    try {
-      saved = localStorage.getItem(`openframe.store.${storeUserId}`) || '';
-    } catch {
-      /* Storage is optional. */
-    }
+    let saved = homeStoreId;
+    if (!saved)
+      try {
+        saved = localStorage.getItem(`openframe.store.${storeUserId}`) || '';
+      } catch {
+        /* Storage is optional. */
+      }
     setStoreId(userStores.some((store) => store.siteId === saved) ? saved : '');
-  }, [storeUserId, userStores]);
+  }, [storeUserId, userStores, homeStoreId]);
   const selectedStore =
     userStores.length > 1
       ? userStores.find((store) => store.siteId === storeId) || null
@@ -417,7 +425,7 @@ export default function App() {
     if (
       auth?.authenticated &&
       !adminControls &&
-      (view === 'accounts' || view === 'settings')
+      (view === 'accounts' || view === 'settings' || view === 'stale')
     )
       setView('slides');
   }, [auth, view, adminControls]);
@@ -1127,7 +1135,7 @@ export default function App() {
                   .filter(([key]) =>
                     key === 'password'
                       ? !adminControls
-                      : !['accounts', 'settings'].includes(key) ||
+                      : !['accounts', 'settings', 'stale'].includes(key) ||
                         adminControls,
                   )
                   .map(([key, item]) => (
@@ -1141,6 +1149,7 @@ export default function App() {
                         <span className="nav-count">
                           {key === 'accounts' ||
                           key === 'settings' ||
+                          key === 'stale' ||
                           key === 'password'
                             ? ''
                             : key === 'media'
@@ -1189,6 +1198,27 @@ export default function App() {
               </div>
               <StoreSwitcher
                 stores={userStores}
+                homeId={homeStoreId}
+                onSetHome={(siteId) =>
+                  run(
+                    async () => {
+                      const result = await api<{ home: User['home'] }>(
+                        '/api/account/home',
+                        'PATCH',
+                        { siteId: siteId || null },
+                      );
+                      setAuth((current) =>
+                        current?.user
+                          ? {
+                              ...current,
+                              user: { ...current.user, home: result.home },
+                            }
+                          : current,
+                      );
+                    },
+                    siteId ? 'Home store saved' : 'Home store cleared',
+                  )
+                }
                 value={selectedStore?.siteId || ''}
                 onChange={(next) => {
                   setStoreId(next);
@@ -1281,9 +1311,11 @@ export default function App() {
                             ? 'PEOPLE & ACCESS'
                             : view === 'settings'
                               ? 'WORKSPACE CONFIGURATION'
-                              : view === 'password'
-                                ? 'MY ACCOUNT'
-                                : 'MEDIA LIBRARY'}
+                              : view === 'stale'
+                                ? 'HOUSEKEEPING'
+                                : view === 'password'
+                                  ? 'MY ACCOUNT'
+                                  : 'MEDIA LIBRARY'}
                   </span>
                   <h1>{viewInfo[view].title}</h1>
                 </div>
@@ -1470,6 +1502,33 @@ export default function App() {
                   )}
                   {view === 'password' && auth.user && (
                     <PasswordSettings user={auth.user} />
+                  )}
+                  {view === 'stale' && adminControls && (
+                    <StaleContent
+                      onOpen={(item) => {
+                        if (item.kind === 'slide') {
+                          const slide = library.slides.find(
+                            (s) => s.id === item.id,
+                          );
+                          if (slide) setEditing(slide);
+                        } else if (item.kind === 'playlist') {
+                          const found = library.playlists.find(
+                            (p) => p.id === item.id,
+                          );
+                          if (found) setPlaylist(found);
+                        } else {
+                          try {
+                            sessionStorage.setItem(
+                              'openframe.media.route',
+                              `/dashboard/media?${new URLSearchParams({ q: item.name })}`,
+                            );
+                          } catch {
+                            /* Storage is optional. */
+                          }
+                          navigateView('media');
+                        }
+                      }}
+                    />
                   )}
                   {view === 'settings' && adminControls && (
                     <div className="account-section workspace-settings">
@@ -1964,17 +2023,19 @@ export default function App() {
                                         <History size={18} />
                                       </IconButton>
                                     )}
-                                    <ManageAccessButton
-                                      resourceName={p.name}
-                                      tags={p.accessTags}
-                                      onClick={() =>
-                                        setAccessResource({
-                                          kind: 'playlist',
-                                          id: p.id,
-                                          name: p.name,
-                                        })
-                                      }
-                                    />
+                                    {!p.readOnly && p.canShare !== false && (
+                                      <ManageAccessButton
+                                        resourceName={p.name}
+                                        tags={p.accessTags}
+                                        onClick={() =>
+                                          setAccessResource({
+                                            kind: 'playlist',
+                                            id: p.id,
+                                            name: p.name,
+                                          })
+                                        }
+                                      />
+                                    )}
                                     {!p.readOnly && (
                                       <IconButton
                                         label={`Delete ${p.name}`}
@@ -3010,11 +3071,13 @@ function DeviceRow({
               />
             </label>
             <div className="row-actions">
-              <ManageAccessButton
-                resourceName={device.name}
-                tags={device.accessTags}
-                onClick={onManageAccess}
-              />
+              {device.canShare !== false && (
+                <ManageAccessButton
+                  resourceName={device.name}
+                  tags={device.accessTags}
+                  onClick={onManageAccess}
+                />
+              )}
               {canManage && (
                 <IconButton
                   label={`History of ${device.name}`}

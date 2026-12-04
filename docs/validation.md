@@ -1,5 +1,9 @@
 # Validation record
 
+## Approved milestone preparation — server 0.37.0 / player 0.15.10
+
+The owner approved this milestone and its latest release on December 4, 2026. It publishes local revision 0.36.1 (home store for multi-store users, public slides in every store view, Tags/Access hidden on view-only items, admin stale content report). Lint, TypeScript, the production build, 299 Node tests and 101 Python tests pass, as do the browser suites run by CI, in Chromium on Linux. The home store selector, a public slide in a store view, and the Stale content page were checked in screenshots. The home-focus, sites, ui-layout, weather, widgets, workspace-ui and player-connectivity browser suites fail identically on 0.35.0 and are not run by CI; they were left as found. The compatibility review at server 0.37.0 covers the server-only changes. Image publication and the GitHub Release are results of the tag workflow. Physical Pi and TV acceptance, browsers other than Chromium, and deployment to a running server are not established.
+
 ## Approved milestone preparation — server 0.36.0 / player 0.15.10
 
 The owner approved this milestone and its latest release on December 3, 2026. It publishes local revisions 0.35.1 to 0.35.6 (playlist and screen history, Central-time history, text box resizing and Text toolbar, imported pictures tied to their slide, merged home workspace picker). Lint, TypeScript, the production build, 297 Node tests and the browser suites run by CI pass in Chromium on Linux. The home-focus, sites, ui-layout, weather, widgets, workspace-ui and player-connectivity browser suites fail identically on 0.35.0 and are not run by CI; they were left as found. The compatibility review at server 0.36.0 covers the server-only changes. Image publication and the GitHub Release are results of the tag workflow. Physical Pi and TV acceptance, browsers other than Chromium, and deployment to a running server are not established.

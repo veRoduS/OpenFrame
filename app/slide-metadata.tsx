@@ -55,64 +55,74 @@ export function SlideMetadata({
           </span>
         )
       )}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              className="metadata-placeholder"
-              aria-label={`Tags for ${slide.name}`}
-              onClick={onTags}
-            />
-          }
-        >
-          <Tags size={15} /> Tags <span>{slide.tags?.length || 0}</span>
-        </TooltipTrigger>
-        <TooltipContent className="metadata-tooltip">
-          <strong>Tags</strong>
-          {slide.tags?.length ? (
-            slide.tags.slice(0, 5).map((tag) => <span key={tag}>{tag}</span>)
-          ) : (
-            <span>No tags</span>
+      {!slide.readOnly && (
+        <>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  className="metadata-placeholder"
+                  aria-label={`Tags for ${slide.name}`}
+                  onClick={onTags}
+                />
+              }
+            >
+              <Tags size={15} /> Tags <span>{slide.tags?.length || 0}</span>
+            </TooltipTrigger>
+            <TooltipContent className="metadata-tooltip">
+              <strong>Tags</strong>
+              {slide.tags?.length ? (
+                slide.tags
+                  .slice(0, 5)
+                  .map((tag) => <span key={tag}>{tag}</span>)
+              ) : (
+                <span>No tags</span>
+              )}
+              {(slide.tags?.length || 0) > 5 && (
+                <span>+{slide.tags!.length - 5} more tags</span>
+              )}
+              <small>
+                {slide.readOnly ? 'Click to view tags' : 'Click to edit tags'}
+              </small>
+            </TooltipContent>
+          </Tooltip>
+          {slide.canShare !== false && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <button
+                    className="metadata-placeholder"
+                    aria-label={`Manage access to ${slide.name}`}
+                    onClick={onAccess}
+                  />
+                }
+              >
+                <Users size={15} /> Access{' '}
+                <span>{slide.accessTags?.length || 0}</span>
+              </TooltipTrigger>
+              <TooltipContent className="metadata-tooltip">
+                <strong>Access</strong>
+                {slide.accessTags?.length ? (
+                  preview.map((tag) => (
+                    <span key={`${tag.type}:${tag.id}`}>
+                      {tag.type === 'user' ? 'User: ' : 'Group: '}
+                      {tag.name}
+                    </span>
+                  ))
+                ) : (
+                  <span>No shared groups or users</span>
+                )}
+                {(slide.accessTags?.length || 0) > 5 && (
+                  <span>
+                    +{slide.accessTags!.length - 5} more access grants
+                  </span>
+                )}
+                <small>Click to manage access</small>
+              </TooltipContent>
+            </Tooltip>
           )}
-          {(slide.tags?.length || 0) > 5 && (
-            <span>+{slide.tags!.length - 5} more tags</span>
-          )}
-          <small>
-            {slide.readOnly ? 'Click to view tags' : 'Click to edit tags'}
-          </small>
-        </TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              className="metadata-placeholder"
-              aria-label={`Manage access to ${slide.name}`}
-              onClick={onAccess}
-            />
-          }
-        >
-          <Users size={15} /> Access{' '}
-          <span>{slide.accessTags?.length || 0}</span>
-        </TooltipTrigger>
-        <TooltipContent className="metadata-tooltip">
-          <strong>Access</strong>
-          {slide.accessTags?.length ? (
-            preview.map((tag) => (
-              <span key={`${tag.type}:${tag.id}`}>
-                {tag.type === 'user' ? 'User: ' : 'Group: '}
-                {tag.name}
-              </span>
-            ))
-          ) : (
-            <span>No shared groups or users</span>
-          )}
-          {(slide.accessTags?.length || 0) > 5 && (
-            <span>+{slide.accessTags!.length - 5} more access grants</span>
-          )}
-          <small>Click to manage access</small>
-        </TooltipContent>
-      </Tooltip>
+        </>
+      )}
     </div>
   );
 }

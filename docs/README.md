@@ -22,6 +22,7 @@
 - [Android TV downloads and updates](android-tv.md): latest and archived GitHub APKs, Wi-Fi/USB installation, signed builds, in-app update checks, offline content, and device acceptance checks.
 - [Cloudflare Tunnel and Access](remote-players.md): off-site HTTPS connectivity and separate machine credentials.
 - [Importing PowerPoint/Canva slides](powerpoint-import.md): turn a .pptx into editable slides.
+- [Stale content](stale-content.md): admin report of unused slides, playlists, and media.
 - [WireGuard players](wireguard-players.md): importing an existing per-player VPN configuration.
 - [Screen setup builder](screen-setup.md): VPN inventory, allocation, private ZIP exports, and provisioning-key backups.
 - [Playback acceptance tests](playback-testing.md): readiness, offline recovery, and physical-device performance checks.
