@@ -39,7 +39,9 @@ public class KioskPreferencesTest {
     }
     @Test public void freshInstallIsOptIn() {
         KioskPreferences config = new KioskPreferences(storage());
-        assertFalse(config.enabled()); assertFalse(config.startup()); assertFalse(config.recovery());
+        assertFalse(config.enabled()); assertFalse(config.startup());
+        // Playback recovery is on for every player, not only kiosk players.
+        assertTrue(config.recovery());
         assertEquals(true, values.get("offer"));
     }
     @Test public void upgradeIsAdditiveAndLaterPersists() {

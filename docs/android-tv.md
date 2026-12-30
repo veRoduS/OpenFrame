@@ -207,13 +207,20 @@ status) and opens ordinary device power settings. Some firmware offers no Never
 option. Compatibility is conservatively **Partial** because this ordinary APK
 cannot establish full lockdown or guarantee startup on consumer Google TV.
 
-With kiosk recovery enabled, main-frame WebView failures and renderer termination
-schedule delayed reconstruction from the same saved player/cache. Automatic
-attempts are capped at three in ten minutes, persisted across restarts. Repeated
-failure leaves a manual Retry/Settings path rather than restarting indefinitely.
+Automatic playback recovery is on by default for every paired player, with or
+without kiosk mode; **Kiosk Mode → Automatic playback recovery** turns it off.
+Main-frame WebView failures, renderer termination, a page that sends no playback
+status for 60 seconds while visible, and startup failures of a configured player
+(for example while Android System WebView is updating) schedule delayed
+reconstruction from the same saved player/cache instead of returning to the setup
+form. Automatic attempts are capped at three in ten minutes, persisted across
+restarts. After repeated failure the player shows Retry/Settings and tries again
+once the ten-minute window ends, so an unattended screen does not stay dark.
 Network sync already retries every 15 seconds while visible and retains the last
 complete cache offline. Process crashes are not automatically relaunched; reopen
-from Home. **Exit player**, after PIN verification, disables kiosk startup and the
+from Home. Android also stops apps that use the WebView when Android System
+WebView updates, so unattended screens should use OpenFrame as the default Home
+app where the firmware allows it, or schedule WebView updates outside opening hours. **Exit player**, after PIN verification, disables kiosk startup and the
 Home candidate and returns to the system launcher without deleting player data.
 
 ### Onn Google TV physical acceptance (required before release)
@@ -232,7 +239,8 @@ Use only the remote and APK throughout:
 | Home selection accepted/canceled | Actual resolved Home reflected; cancellation leaves previous default |
 | Home settings absent or restricted | Explanation; ordinary launcher still usable |
 | Reboot and force-stop | Record actual startup behavior; never infer success from saved request |
-| Renderer failure / repeated failure | Cached session restored; bounded attempts and manual recovery path |
+| Renderer failure / repeated failure | Cached session restored; three attempts per ten minutes, then Retry/Settings and an automatic retry after the window |
+| Connect a Bluetooth remote or keyboard; change HDMI resolution | Playback continues without an activity restart |
 | Wi-Fi outage and restoration | Cached playlist retained, sync resumes without re-enrollment |
 | Activity recreation / APK installer return and cancellation | Same saved session; pairing/cache intact |
 | Sleep timeout and 24-hour playback | Record inactivity, HDMI/CEC and power behavior; settings status accurate |

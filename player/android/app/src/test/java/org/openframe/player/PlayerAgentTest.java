@@ -352,7 +352,7 @@ public class PlayerAgentTest {
         assertTrue(new java.io.File(restarted.media, FILE).isFile());
     }
 
-    @Test public void fullCacheRejectsIncomingBeforeDownloadingAndKeepsCurrentPublication() throws Exception {
+    @Test public void fullCacheReleasesOutgoingMediaWhenIncomingFitsAlone() throws Exception {
         publish("current", PlayerAgent.sha256(image));
         PlayerAgent player = agent(); player.tick();
         java.io.File active = new java.io.File(player.media, FILE);
@@ -363,11 +363,63 @@ public class PlayerAgentTest {
         JSONObject asset = response.getJSONObject("manifest").getJSONArray("assets").getJSONObject(0);
         asset.put("filename", VIDEO).put("url", "/media/" + VIDEO).put("bytes", image.length);
         player.tick();
+        // Old and new do not fit together, but the new publication alone does: switch.
+        assertEquals("incoming", new JSONObject(player.snapshot()).getJSONObject("manifest").getString("revision"));
+        assertEquals(2, mediaRequests.get());
+        assertFalse(active.exists());
+        assertArrayEquals(image, Files.readAllBytes(new java.io.File(player.media, VIDEO).toPath()));
+        assertEquals(0, player.media.listFiles((dir, name) -> name.endsWith(".part")).length);
+    }
+
+    @Test public void fullCacheKeepsCurrentPublicationWhenIncomingCannotFit() throws Exception {
+        publish("current", PlayerAgent.sha256(image));
+        PlayerAgent player = agent(); player.tick();
+        java.io.File active = new java.io.File(player.media, FILE);
+        try (java.io.RandomAccessFile sparse = new java.io.RandomAccessFile(active, "rw")) {
+            sparse.setLength(PlayerAgent.CACHE_LIMIT - 4);
+        }
+        publish("incoming", PlayerAgent.sha256(image));
+        JSONObject video = new JSONObject().put("filename", VIDEO).put("url", "/media/" + VIDEO)
+                .put("bytes", image.length).put("sha256", PlayerAgent.sha256(image));
+        response.getJSONObject("manifest").getJSONArray("assets").put(video);
+        player.tick();
         assertEquals("current", new JSONObject(player.snapshot()).getJSONObject("manifest").getString("revision"));
         assertEquals(1, mediaRequests.get());
         assertTrue(active.exists());
         assertFalse(new java.io.File(player.media, VIDEO).exists());
-        assertEquals(0, player.media.listFiles((dir, name) -> name.endsWith(".part")).length);
+    }
+
+    @Test public void unchangedSyncDoesNotRewriteState() throws Exception {
+        publish("one", PlayerAgent.sha256(image));
+        PlayerAgent player = agent(); player.tick();
+        java.io.File state = new java.io.File(player.directory, "state.json");
+        assertTrue(state.setLastModified(1_000_000L));
+        player.tick();
+        assertEquals(1_000_000L, state.lastModified());
+        response.put("blank", true);
+        player.tick();
+        assertNotEquals(1_000_000L, state.lastModified());
+    }
+
+    @Test public void snapshotFlagsMatchVisibleState() throws Exception {
+        PlayerAgent player = agent();
+        assertFalse(player.snapshotState().approved);
+        publish("one", PlayerAgent.sha256(image));
+        response.put("blank", true);
+        player.tick();
+        PlayerAgent.Snapshot snapshot = player.snapshotState();
+        assertTrue(snapshot.approved);
+        assertTrue(snapshot.blank);
+        assertEquals(snapshot.json, player.snapshot());
+    }
+
+    @Test public void playbackReportTimestampAdvancesOnlyForValidReports() throws Exception {
+        PlayerAgent player = agent();
+        assertEquals(0, player.lastPlaybackReport());
+        player.reportPlayback("{\"phase\":\"bogus\"}");
+        assertEquals(0, player.lastPlaybackReport());
+        player.reportPlayback("{\"phase\":\"playing\"}");
+        assertTrue(player.lastPlaybackReport() != 0);
     }
 
     @Test public void proxyFailurePreservesPairingButExplicitRevocationClearsIt() throws Exception {
