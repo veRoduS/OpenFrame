@@ -24,5 +24,6 @@ final class KioskPreferences {
     }
     boolean enabled() { return prefs.getBoolean("enabled", false); }
     boolean startup() { return enabled() && prefs.getBoolean("startup", false); }
-    boolean recovery() { return enabled() && prefs.getBoolean("recovery", true); }
+    // Unattended screens recover by default; the Kiosk Mode toggle can still turn it off.
+    boolean recovery() { return prefs.getBoolean("recovery", true); }
 }

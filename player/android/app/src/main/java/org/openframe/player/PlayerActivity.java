@@ -66,10 +66,37 @@ public final class PlayerActivity extends Activity {
     private Button kioskOffer;
     private final android.os.Handler recoveryHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable pendingRecovery;
+    private AlertDialog recoveryDialog;
+    private boolean opening;
+    private long visibleSince, pageCreatedAt;
+    private final Runnable watchdog = new Runnable() {
+        @Override public void run() {
+            // The page reports status every 5 seconds while it runs. A renderer that is
+            // alive but hung never triggers onRenderProcessGone, so rebuild it here.
+            if (!resumed || web == null || agent == null) return;
+            if (RecoveryPolicy.pageSilent(System.nanoTime(), visibleSince, agent.lastPlaybackReport())) {
+                disposeWeb();
+                recoverPlayback();
+                return;
+            }
+            // Daily refresh of a healthy page: the same rebuild that recovery uses, from the
+            // saved player and cached media, so it needs no network. It is not counted as a
+            // recovery attempt and never restarts the app process. If the rebuilt page fails,
+            // the usual bounded recovery takes over.
+            if (!updateBusy && recoveryDialog == null && RecoveryPolicy.dailyRefreshDue(
+                    android.os.SystemClock.elapsedRealtime() - pageCreatedAt,
+                    java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))) {
+                startPlayer(activeServer, getPreferences(MODE_PRIVATE).getString("name", "Android TV"));
+                return;
+            }
+            recoveryHandler.postDelayed(this, RecoveryPolicy.WATCHDOG_INTERVAL_MS);
+        }
+    };
 
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        ExitReasons.installCrashRecorder(this);
         kiosk = new KioskPreferences(this);
         homeSelectionPending = saved != null && saved.getBoolean("homeSelectionPending");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -98,6 +125,11 @@ public final class PlayerActivity extends Activity {
 
     private void setup() {
         generation++;
+        opening = false;
+        if (pendingRecovery != null) recoveryHandler.removeCallbacks(pendingRecovery);
+        pendingRecovery = null;
+        stopWatchdog();
+        dismissRecoveryDialog();
         stopUpdates();
         activeServer = null;
         availableUpdate = readyUpdate = null;
@@ -191,18 +223,23 @@ public final class PlayerActivity extends Activity {
         stopPolling();
         disposeWeb();
         int request = ++generation;
+        opening = true;
+        dismissRecoveryDialog();
         setContentView(text("Opening OpenFrame…", 24));
         // Construct after any in-flight sync finishes, so changing settings cannot race identity/state writes.
         String siteNumber = getPreferences(MODE_PRIVATE).getString("siteNumber", "");
         worker.execute(() -> {
             try {
                 PlayerAgent current = new PlayerAgent(new File(getFilesDir(), "players"), server, name, BuildConfig.VERSION_NAME, siteNumber);
+                // Report why the previous process ended (crash, WebView update, low memory) for the first hour.
+                ExitReasons.capture(getApplicationContext());
+                current.setNotice(ExitReasons::currentNote);
                 runOnUiThread(() -> {
                     if (!isDestroyed() && request == generation) openPlayer(current);
                 });
             } catch (Exception ex) {
                 runOnUiThread(() -> {
-                    if (!isDestroyed() && request == generation) showFailure(ex);
+                    if (!isDestroyed() && request == generation) startupFailed(ex);
                 });
             }
         });
@@ -212,7 +249,9 @@ public final class PlayerActivity extends Activity {
     private void openPlayer(PlayerAgent current) {
         try {
             PackageInfo provider = WebView.getCurrentWebViewPackage();
-            if (provider == null || Integer.parseInt(provider.versionName.split("\\.")[0]) < 100) {
+            // An unreadable version name is not proof of an old WebView; only block a known old one.
+            int major = provider == null ? -1 : RecoveryPolicy.webViewMajor(provider.versionName);
+            if (provider == null || (major >= 0 && major < 100)) {
                 throw new IllegalStateException("Update Android System WebView to version 100 or newer before running this player.");
             }
             agent = current;
@@ -247,16 +286,17 @@ public final class PlayerActivity extends Activity {
                     String path = request.getUrl().getPath();
                     try {
                         if ("/local/state".equals(path)) {
-                            String snapshot = current.snapshot();
-                            boolean blank = new org.json.JSONObject(snapshot).optBoolean("blank");
+                            // Flags come precomputed; parsing a multi-megabyte state on the UI thread every 3 seconds caused jank.
+                            PlayerAgent.Snapshot snapshot = current.snapshotState();
+                            boolean blank = snapshot.blank, approved = snapshot.approved;
                             runOnUiThread(() -> {
                                 if (web == view && updateNotice != null) {
                                     displayBlank = blank;
-                                    try { if (new org.json.JSONObject(snapshot).optBoolean("approved") && !blank) showKioskOffer(); } catch (org.json.JSONException ignored) { }
+                                    if (approved && !blank) showKioskOffer();
                                     updateNotice.setVisibility(availableUpdate != null && !blank ? View.VISIBLE : View.GONE);
                                 }
                             });
-                            return response("application/json", new ByteArrayInputStream(snapshot.getBytes(StandardCharsets.UTF_8)));
+                            return response("application/json", new ByteArrayInputStream(snapshot.json.getBytes(StandardCharsets.UTF_8)));
                         }
                         if (path != null && path.matches("/media/[a-f0-9-]{36}\\.(webp|mp4|woff2|woff|ttf|otf)")) {
                             String filename = path.substring(7);
@@ -293,17 +333,42 @@ public final class PlayerActivity extends Activity {
             web.loadUrl(ORIGIN + "/index.html");
             if (resumed) { web.onResume(); web.resumeTimers(); }
             else { web.onPause(); web.pauseTimers(); }
+            opening = false;
+            visibleSince = System.nanoTime();
+            pageCreatedAt = android.os.SystemClock.elapsedRealtime();
             startPolling();
+            startWatchdog();
             startUpdates();
 
         } catch (Exception ex) {
-            showFailure(ex);
+            startupFailed(ex);
         }
     }
 
-    private void showFailure(Exception ex) {
-        setup();
-        new AlertDialog.Builder(this).setTitle("Player needs attention").setMessage(ex.getMessage()).setPositiveButton("OK", null).show();
+    /**
+     * A configured player keeps its settings and retries. Falling back to the setup
+     * form would strand an unattended screen after a transient failure such as a
+     * WebView update in progress or storage that is not ready yet at boot.
+     */
+    private void startupFailed(Exception ex) {
+        opening = false;
+        disposeWeb();
+        stopPolling();
+        stopWatchdog();
+        String reason = ex.getMessage() == null ? "The player could not start." : ex.getMessage();
+        setContentView(text("OpenFrame could not start: " + reason + "\n\nRetrying automatically. Press Back or Menu for settings.", 20));
+        recoverPlayback();
+    }
+
+    private void startWatchdog() {
+        recoveryHandler.removeCallbacks(watchdog);
+        if (resumed && web != null) recoveryHandler.postDelayed(watchdog, RecoveryPolicy.WATCHDOG_INTERVAL_MS);
+    }
+    private void stopWatchdog() { recoveryHandler.removeCallbacks(watchdog); }
+
+    private void dismissRecoveryDialog() {
+        if (recoveryDialog != null) recoveryDialog.dismiss();
+        recoveryDialog = null;
     }
 
     private static WebResourceResponse response(String type, java.io.InputStream body) {
@@ -327,7 +392,10 @@ public final class PlayerActivity extends Activity {
     private void startPolling() {
         if (resumed && agent != null && polling == null) {
             PlayerAgent current = agent;
-            polling = worker.scheduleWithFixedDelay(current::tick, 0, 15, TimeUnit.SECONDS);
+            // A task that throws is never run again by the executor; keep the schedule alive.
+            polling = worker.scheduleWithFixedDelay(() -> {
+                try { current.tick(); } catch (Throwable ignored) { /* Next tick retries. */ }
+            }, 0, 15, TimeUnit.SECONDS);
         }
     }
     private void stopPolling() {
@@ -538,7 +606,12 @@ public final class PlayerActivity extends Activity {
             web.evaluateJavascript(backgroundScript(false, lifecycleGeneration), null);
         }
         startPolling();
-        if (web == null && agent != null) recoverPlayback();
+        if (web != null) {
+            // Timers were paused; measure page silence from now, not from before the pause.
+            visibleSince = System.nanoTime();
+            startWatchdog();
+        }
+        if (web == null && activeServer != null && !opening) recoverPlayback();
         if (waitingForInstallPermission) {
             waitingForInstallPermission = false;
             if (getPackageManager().canRequestPackageInstalls()) requestInstallation();
@@ -550,6 +623,7 @@ public final class PlayerActivity extends Activity {
         if (pendingRecovery != null) recoveryHandler.removeCallbacks(pendingRecovery);
         pendingRecovery = null;
         resumed = false;
+        stopWatchdog();
         final int pausedGeneration = ++lifecycleGeneration;
         stopPolling();
         stopUpdates();
@@ -574,6 +648,10 @@ public final class PlayerActivity extends Activity {
     @Override protected void onDestroy() {
         generation++;
         if (kioskOffer != null) dismissKioskOffer();
+        if (pendingRecovery != null) recoveryHandler.removeCallbacks(pendingRecovery);
+        pendingRecovery = null;
+        stopWatchdog();
+        dismissRecoveryDialog();
         stopPolling();
         stopUpdates();
         disposeWeb();
@@ -628,24 +706,38 @@ public final class PlayerActivity extends Activity {
         });
     }
     private void recoverPlayback() {
-        if (pendingRecovery != null || !resumed) return;
+        if (pendingRecovery != null || !resumed || activeServer == null) return;
         long now = System.currentTimeMillis();
-        long since = now - kiosk.prefs.getLong("recoveryWindow", 0);
-        int attempts = since < 0 || since > 600000 ? 0 : kiosk.prefs.getInt("recoveryAttempts", 0);
-        if (!kiosk.recovery() || attempts >= 3) {
-            new AlertDialog.Builder(this).setTitle("Playback needs attention")
-                    .setMessage("Automatic recovery is disabled or paused after repeated failures. Cached content and pairing are retained.")
+        long window = kiosk.prefs.getLong("recoveryWindow", 0);
+        int attempts = RecoveryPolicy.attempts(now, window, kiosk.prefs.getInt("recoveryAttempts", 0));
+        if (!kiosk.recovery() || attempts >= RecoveryPolicy.FAST_ATTEMPTS) {
+            dismissRecoveryDialog();
+            recoveryDialog = new AlertDialog.Builder(this).setTitle("Playback needs attention")
+                    .setMessage(kiosk.recovery()
+                            ? "Playback failed repeatedly. OpenFrame will try again automatically in a few minutes. Cached content and pairing are retained."
+                            : "Automatic recovery is turned off. Cached content and pairing are retained.")
                     .setPositiveButton("Retry playback", (d,w) -> startPlayer(activeServer, getPreferences(MODE_PRIVATE).getString("name", "Android TV")))
-                    .setNegativeButton("Settings", (d,w) -> authorize(this::showKiosk)).show();
+                    .setNegativeButton("Settings", (d,w) -> authorize(this::showKiosk)).create();
+            AlertDialog shown = recoveryDialog;
+            shown.setOnDismissListener(d -> { if (recoveryDialog == shown) recoveryDialog = null; });
+            recoveryDialog.show();
+            if (!kiosk.recovery()) return;
+            // Stay within three attempts per window, but try again once it ends
+            // instead of leaving an unattended screen dark indefinitely.
+            pendingRecovery = () -> {
+                pendingRecovery = null;
+                if (resumed && activeServer != null) recoverPlayback();
+            };
+            recoveryHandler.postDelayed(pendingRecovery, RecoveryPolicy.delayMs(now, window, attempts));
             return;
         }
-        kiosk.prefs.edit().putLong("recoveryWindow", attempts == 0 ? now : kiosk.prefs.getLong("recoveryWindow", now))
+        kiosk.prefs.edit().putLong("recoveryWindow", attempts == 0 ? now : window)
                 .putInt("recoveryAttempts", attempts + 1).apply();
         pendingRecovery = () -> {
             pendingRecovery = null;
             if (resumed && activeServer != null) startPlayer(activeServer, getPreferences(MODE_PRIVATE).getString("name", "Android TV"));
         };
-        recoveryHandler.postDelayed(pendingRecovery, 5000L * (attempts + 1));
+        recoveryHandler.postDelayed(pendingRecovery, RecoveryPolicy.delayMs(now, window, attempts));
     }
     private boolean isHome() {
         if (android.os.Build.VERSION.SDK_INT >= 29) {
