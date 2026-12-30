@@ -68,7 +68,7 @@ public final class PlayerActivity extends Activity {
     private Runnable pendingRecovery;
     private AlertDialog recoveryDialog;
     private boolean opening;
-    private long visibleSince;
+    private long visibleSince, pageCreatedAt;
     private final Runnable watchdog = new Runnable() {
         @Override public void run() {
             // The page reports status every 5 seconds while it runs. A renderer that is
@@ -77,6 +77,16 @@ public final class PlayerActivity extends Activity {
             if (RecoveryPolicy.pageSilent(System.nanoTime(), visibleSince, agent.lastPlaybackReport())) {
                 disposeWeb();
                 recoverPlayback();
+                return;
+            }
+            // Daily refresh of a healthy page: the same rebuild that recovery uses, from the
+            // saved player and cached media, so it needs no network. It is not counted as a
+            // recovery attempt and never restarts the app process. If the rebuilt page fails,
+            // the usual bounded recovery takes over.
+            if (!updateBusy && recoveryDialog == null && RecoveryPolicy.dailyRefreshDue(
+                    android.os.SystemClock.elapsedRealtime() - pageCreatedAt,
+                    java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))) {
+                startPlayer(activeServer, getPreferences(MODE_PRIVATE).getString("name", "Android TV"));
                 return;
             }
             recoveryHandler.postDelayed(this, RecoveryPolicy.WATCHDOG_INTERVAL_MS);
@@ -325,6 +335,7 @@ public final class PlayerActivity extends Activity {
             else { web.onPause(); web.pauseTimers(); }
             opening = false;
             visibleSince = System.nanoTime();
+            pageCreatedAt = android.os.SystemClock.elapsedRealtime();
             startPolling();
             startWatchdog();
             startUpdates();
@@ -707,6 +718,8 @@ public final class PlayerActivity extends Activity {
                             : "Automatic recovery is turned off. Cached content and pairing are retained.")
                     .setPositiveButton("Retry playback", (d,w) -> startPlayer(activeServer, getPreferences(MODE_PRIVATE).getString("name", "Android TV")))
                     .setNegativeButton("Settings", (d,w) -> authorize(this::showKiosk)).create();
+            AlertDialog shown = recoveryDialog;
+            shown.setOnDismissListener(d -> { if (recoveryDialog == shown) recoveryDialog = null; });
             recoveryDialog.show();
             if (!kiosk.recovery()) return;
             // Stay within three attempts per window, but try again once it ends

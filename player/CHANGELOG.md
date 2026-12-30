@@ -8,6 +8,7 @@ remains in that file.
 
 - Recover Android TV playback without kiosk mode, retry failed startups, reload a frozen page, and reduce main-thread and flash-storage load
 - Report why the previous Android player process ended (crash, not responding, low memory or WebView update) to the server for an hour after restart
+- Refresh a healthy Android player page once a night between 03:00 and 05:00 local time from cached content, without restarting the app
 
 ## [0.15.10] - 2026-11-04
 

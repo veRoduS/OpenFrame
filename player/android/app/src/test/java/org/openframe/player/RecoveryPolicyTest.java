@@ -43,4 +43,15 @@ public class RecoveryPolicyTest {
         assertEquals(-1, RecoveryPolicy.webViewMajor(""));
         assertEquals(-1, RecoveryPolicy.webViewMajor(null));
     }
+
+    @Test public void dailyRefreshRunsOnlyInQuietHoursAfterALongRun() {
+        long day = RecoveryPolicy.DAILY_REFRESH_AFTER_MS;
+        assertTrue(RecoveryPolicy.dailyRefreshDue(day, 3));
+        assertTrue(RecoveryPolicy.dailyRefreshDue(day * 3, 4));
+        assertFalse(RecoveryPolicy.dailyRefreshDue(day, 5));
+        assertFalse(RecoveryPolicy.dailyRefreshDue(day, 2));
+        assertFalse(RecoveryPolicy.dailyRefreshDue(day - 1, 3));
+        // A page rebuilt at 03:00 is not due again during the same quiet hours.
+        assertFalse(RecoveryPolicy.dailyRefreshDue(2 * 60 * 60 * 1000L, 4));
+    }
 }

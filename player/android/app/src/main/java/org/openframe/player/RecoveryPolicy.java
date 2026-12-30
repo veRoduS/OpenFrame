@@ -8,6 +8,10 @@ final class RecoveryPolicy {
     static final long SILENT_PAGE_NANOS = 60_000_000_000L;
     static final long WATCHDOG_INTERVAL_MS = 15_000L;
 
+    /** Rebuild a healthy page once a day so WebView memory cannot accumulate for weeks. */
+    static final long DAILY_REFRESH_AFTER_MS = 20L * 60 * 60 * 1000;
+    static final int DAILY_REFRESH_START_HOUR = 3, DAILY_REFRESH_END_HOUR = 5;
+
     private RecoveryPolicy() {}
 
     /** Attempts already used in the current window; a stale or future window counts as none. */
@@ -34,6 +38,16 @@ final class RecoveryPolicy {
     static boolean pageSilent(long now, long visibleSince, long lastReport) {
         long baseline = Math.max(visibleSince, lastReport);
         return now - baseline > SILENT_PAGE_NANOS;
+    }
+
+    /**
+     * True during the quiet hours once the current page has run long enough. The
+     * uptime threshold also limits refreshes to one per night: a rebuilt page starts
+     * from zero and is not due again until the next night.
+     */
+    static boolean dailyRefreshDue(long pageUptimeMs, int localHour) {
+        return pageUptimeMs >= DAILY_REFRESH_AFTER_MS
+                && localHour >= DAILY_REFRESH_START_HOUR && localHour < DAILY_REFRESH_END_HOUR;
     }
 
     /** Leading major version of a WebView versionName, or -1 when it cannot be read. */

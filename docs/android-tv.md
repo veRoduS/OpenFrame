@@ -216,6 +216,13 @@ reconstruction from the same saved player/cache instead of returning to the setu
 form. Automatic attempts are capped at three in ten minutes, persisted across
 restarts. After repeated failure the player shows Retry/Settings and tries again
 once the ten-minute window ends, so an unattended screen does not stay dark.
+
+To keep WebView memory from building up over weeks, a page that has run for at
+least 20 hours is rebuilt once between 03:00 and 05:00 device time. The rebuild
+uses the saved player and cached media, so it works offline, shows "Opening
+OpenFrame…" for a moment, does not restart the app process and does not count as
+a recovery attempt. It is skipped while an update or recovery dialog is open or
+the player is in the background. If the rebuilt page fails, normal recovery applies.
 Network sync already retries every 15 seconds while visible and retains the last
 complete cache offline. Process crashes are not automatically relaunched; reopen
 from Home. Android also stops apps that use the WebView when Android System
