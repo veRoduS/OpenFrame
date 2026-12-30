@@ -66,7 +66,7 @@ try {
     0,
   );
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
-  await page.getByLabel('Search slides', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'New slide', exact: true }).waitFor();
   await page.getByRole('button', { name: 'New slide', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Edit slide', exact: true });
   await editor.getByLabel('Slide name').fill('Generated starter');

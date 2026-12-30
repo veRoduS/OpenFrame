@@ -143,6 +143,12 @@ try {
     .click();
   await page
     .getByRole('button', {
+      name: 'More actions for Campus welcome',
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole('menuitem', {
       name: 'Manage access to Campus welcome',
       exact: true,
     })
@@ -169,10 +175,7 @@ try {
     .first()
     .click();
   await page
-    .getByRole('button', {
-      name: 'Manage access to Campus welcome',
-      exact: true,
-    })
+    .getByRole('button', { name: /^Access for Campus welcome:/ })
     .hover();
   await page
     .locator('[data-slot="tooltip-content"]')

@@ -166,9 +166,16 @@ try {
       .count(),
     0,
   );
-  await page.getByRole('button', { name: 'Tags for Welcome' }).hover();
-  await tooltip.getByText('campus', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Tags for Welcome' }).click();
+  await page
+    .locator('.slide-card', { hasText: 'Welcome' })
+    .locator('.item-chip', { hasText: 'campus' })
+    .waitFor();
+  await page
+    .getByRole('button', { name: 'More actions for Welcome', exact: true })
+    .click();
+  await page
+    .getByRole('menuitem', { name: 'Tags for Welcome', exact: true })
+    .click();
   await page
     .getByRole('dialog')
     .getByLabel('Tags', { exact: true })
@@ -189,9 +196,12 @@ try {
     ).publicationState,
     'published',
   );
-  await page.getByRole('button', { name: 'Manage access to Welcome' }).hover();
+  const accessChip = page.getByRole('button', {
+    name: /^Access for Welcome:/,
+  });
+  await accessChip.hover();
   await tooltip.getByText('Group: Campus', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Manage access to Welcome' }).click();
+  await accessChip.click();
   await page.getByRole('dialog').waitFor();
   await page.keyboard.press('Escape');
   await page
@@ -306,7 +316,12 @@ try {
           ),
           fullPage: true,
         });
-      await page.getByRole('button', { name: 'Tags for Welcome' }).click();
+      await page
+        .getByRole('button', { name: 'More actions for Welcome', exact: true })
+        .click();
+      await page
+        .getByRole('menuitem', { name: 'Tags for Welcome', exact: true })
+        .click();
       await page.getByRole('dialog').waitFor();
       await noOverflow();
       await page.keyboard.press('Escape');
@@ -351,7 +366,7 @@ try {
       await page.locator('.screen-name-display strong').allTextContents(),
       expected,
     );
-    for (const name of ['Grid view', 'Row view']) {
+    for (const name of ['Grid view', 'List view']) {
       await page.getByRole('button', { name, exact: true }).click();
       await noOverflow();
       for (const screen of screens) {

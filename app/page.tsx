@@ -12,14 +12,15 @@ import { SiteTransfer } from './site-transfer';
 import { useSiteFilter, clearSiteFilters } from './hooks/use-site-filter';
 import { ANDROID_GITHUB_APK } from '../server/android-release-config.mjs';
 import { IconButton } from './components/ui/icon-button';
-import { SlideMetadata, SlideTagsDialog } from './slide-metadata';
+import { SlideTagsDialog } from './slide-metadata';
+import { ItemMenu } from './components/ui/item-menu';
+import { ItemMeta, usageLabel } from './item-meta';
 import { useMediaUploads, type MediaUploadBatch } from './media-uploads';
 import { DataFeeds, DataWidgetOptions, dataModes } from './data-feeds';
 import { dataCardSettings } from './data-card-options';
 import { Checkbox } from './components/ui/checkbox';
 import {
   LibraryOrganizationToolbar,
-  OrganizationTags,
   matchesOrganization,
   startLibraryDrag,
   type OrganizationFilter,
@@ -107,6 +108,8 @@ import {
   Layers,
   SkipForward,
   History,
+  Globe,
+  Tags,
   X,
   Archive,
 } from 'lucide-react';
@@ -406,6 +409,7 @@ export default function App() {
     }
   }, [screenLayout]);
   const [taggedSlide, setTaggedSlide] = useState<Slide | null>(null);
+  const [taggedPlaylist, setTaggedPlaylist] = useState<Playlist | null>(null);
   const [historyView, setHistoryView] = useState<{
     kind: HistoryKind;
     item: { id: string; name: string } | null;
@@ -877,75 +881,77 @@ export default function App() {
     shown: number,
     statuses: { value: string; label: string }[],
     tools?: ReactNode,
-  ) => (
-    <LibraryFilters
-      filter={filters[key]}
-      onChange={(filter) =>
-        setFilters((current) => ({ ...current, [key]: filter }))
-      }
-      additionalActive={
-        key !== 'devices'
-          ? Number(!!organizationFilters[key].tag) +
-            Number(organizationFilters[key].folder !== 'all')
-          : 0
-      }
-      onReset={() => {
-        if (key !== 'devices')
-          setOrganizationFilters((current) => ({
-            ...current,
-            [key]: { ...current[key], tag: '', folder: 'all' },
-          }));
-      }}
-      groups={groups}
-      sites={library.sites || []}
-      siteValue={
-        key === 'slides'
-          ? slidesSite
-          : key === 'playlists'
-            ? playlistsSite
-            : screenSite
-      }
-      onSiteChange={
-        key === 'slides'
-          ? setSlidesSite
-          : key === 'playlists'
-            ? setPlaylistsSite
-            : setScreenSite
-      }
-      statuses={statuses}
-      shown={shown}
-      total={library[key]?.length || 0}
-      noun={viewInfo[key].title}
-      additionalFilters={
-        key !== 'devices' ? (
-          <label>
-            Tags
-            <select
-              aria-label={`Filter ${key} by tag`}
-              value={organizationFilters[key].tag}
-              onChange={(e) =>
-                setOrganizationFilters((current) => ({
-                  ...current,
-                  [key]: { ...current[key], tag: e.target.value },
-                }))
-              }
-            >
-              <option value="">All tags</option>
-              {[...new Set(library[key].flatMap((item) => item.tags || []))]
-                .sort()
-                .map((tag) => (
-                  <option key={tag} value={tag}>
-                    {tag}
-                  </option>
-                ))}
-            </select>
-          </label>
-        ) : undefined
-      }
-    >
-      {tools}
-    </LibraryFilters>
-  );
+  ) =>
+    // An empty library has nothing to filter, so the empty state stands alone.
+    !library[key].length ? null : (
+      <LibraryFilters
+        filter={filters[key]}
+        onChange={(filter) =>
+          setFilters((current) => ({ ...current, [key]: filter }))
+        }
+        additionalActive={
+          key !== 'devices'
+            ? Number(!!organizationFilters[key].tag) +
+              Number(organizationFilters[key].folder !== 'all')
+            : 0
+        }
+        onReset={() => {
+          if (key !== 'devices')
+            setOrganizationFilters((current) => ({
+              ...current,
+              [key]: { ...current[key], tag: '', folder: 'all' },
+            }));
+        }}
+        groups={groups}
+        sites={library.sites || []}
+        siteValue={
+          key === 'slides'
+            ? slidesSite
+            : key === 'playlists'
+              ? playlistsSite
+              : screenSite
+        }
+        onSiteChange={
+          key === 'slides'
+            ? setSlidesSite
+            : key === 'playlists'
+              ? setPlaylistsSite
+              : setScreenSite
+        }
+        statuses={statuses}
+        shown={shown}
+        total={library[key]?.length || 0}
+        noun={viewInfo[key].title}
+        additionalFilters={
+          key !== 'devices' ? (
+            <label>
+              Tags
+              <select
+                aria-label={`Filter ${key} by tag`}
+                value={organizationFilters[key].tag}
+                onChange={(e) =>
+                  setOrganizationFilters((current) => ({
+                    ...current,
+                    [key]: { ...current[key], tag: e.target.value },
+                  }))
+                }
+              >
+                <option value="">All tags</option>
+                {[...new Set(library[key].flatMap((item) => item.tags || []))]
+                  .sort()
+                  .map((tag) => (
+                    <option key={tag} value={tag}>
+                      {tag}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ) : undefined
+        }
+      >
+        {tools}
+      </LibraryFilters>
+    );
   const organizationBar = (
     kind: 'slides' | 'playlists',
     children: ReactNode,
@@ -966,6 +972,38 @@ export default function App() {
         setOrganizationFilters((current) => ({ ...current, [kind]: filter }))
       }
       onBulkAccess={kind === 'slides' ? setBulkAccessIds : undefined}
+      visibleIds={(kind === 'slides' ? visibleSlides : sortedPlaylists).map(
+        (item) => item.id,
+      )}
+      onBulkDelete={(ids) => {
+        const noun =
+          kind === 'slides'
+            ? ids.length === 1
+              ? 'slide'
+              : 'slides'
+            : ids.length === 1
+              ? 'playlist'
+              : 'playlists';
+        setConfirm({
+          title: `Delete ${ids.length} ${noun}?`,
+          description:
+            kind === 'slides'
+              ? 'The selected slides will be permanently removed and taken out of every playlist that uses them.'
+              : 'The selected playlists will be permanently removed. A playlist that is still assigned to a screen cannot be deleted until that screen gets another playlist.',
+          dependencies:
+            kind === 'slides'
+              ? library.playlists.filter((p) =>
+                  p.items.some((item) => ids.includes(item.slideId)),
+                )
+              : undefined,
+          actionLabel: `Delete ${ids.length} ${noun}`,
+          action: async () => {
+            for (const id of ids) await api(`/api/${kind}/${id}`, 'DELETE');
+            setSelectedItems((current) => ({ ...current, [kind]: [] }));
+            await refresh();
+          },
+        });
+      }}
       selected={selectedItems[kind]}
       onSelect={(ids) =>
         setSelectedItems((current) => ({ ...current, [kind]: ids }))
@@ -1569,13 +1607,9 @@ export default function App() {
                                 )
                               }
                             >
-                              <option value="name">Slide name A–Z</option>
-                              <option value="oldest">
-                                Modified time (oldest first)
-                              </option>
-                              <option value="newest">
-                                Modified time (newest first)
-                              </option>
+                              <option value="name">Name A–Z</option>
+                              <option value="newest">Newest first</option>
+                              <option value="oldest">Oldest first</option>
                             </select>
                           </label>
                           <fieldset
@@ -1617,7 +1651,10 @@ export default function App() {
                               data-layout={slideLayout}
                             >
                               {visibleSlides.map((slide) => (
-                                <article className="slide-card" key={slide.id}>
+                                <article
+                                  className={`slide-card${selectedItems.slides.includes(slide.id) ? ' is-selected' : ''}`}
+                                  key={slide.id}
+                                >
                                   {!slide.readOnly && (
                                     <Checkbox
                                       className="library-item-select"
@@ -1706,111 +1743,164 @@ export default function App() {
                                         {slide.name}
                                       </strong>
                                       <span>
-                                        {slide.width} x {slide.height}{' '}
-                                        <span className="dot-separator">/</span>{' '}
+                                        {slide.width} × {slide.height} ·{' '}
                                         {slide.layers.length}{' '}
                                         {slide.layers.length === 1
                                           ? 'layer'
                                           : 'layers'}
                                       </span>
                                     </button>
-                                    <IconButton
-                                      label={`Duplicate ${slide.name}`}
-                                      onClick={() =>
-                                        run(async () => {
-                                          await api('/api/slides', 'POST', {
-                                            ...slide,
-                                            managingGroupId:
-                                              focusedHome?.groupId || null,
-                                            folderId: null,
-                                            name: `${slide.name.slice(0, 90)} copy`,
-                                          });
-                                          await refresh();
-                                        }, 'Slide duplicated')
-                                      }
-                                    >
-                                      <Copy size={16} />
-                                    </IconButton>
-                                    {adminControls && (
-                                      <IconButton
-                                        label={`History of ${slide.name}`}
-                                        onClick={() =>
-                                          setHistoryView({
-                                            kind: 'slide',
-                                            item: {
-                                              id: slide.id,
-                                              name: slide.name,
-                                            },
-                                          })
-                                        }
-                                      >
-                                        <History size={16} />
-                                      </IconButton>
-                                    )}
-                                    {!slide.readOnly && (
-                                      <IconButton
-                                        label={`Delete ${slide.name}`}
-                                        onClick={() =>
-                                          setConfirm({
-                                            title: `Delete "${slide.name}"?`,
-                                            description:
-                                              'The slide will be permanently removed. Download or duplicate anything you want to keep first.',
-                                            dependencies:
-                                              library.playlists.filter(
-                                                (p) =>
-                                                  p.items.some(
-                                                    (item) =>
-                                                      item.slideId === slide.id,
-                                                  ) ||
-                                                  p.publishedSlideIds?.includes(
-                                                    slide.id,
-                                                  ),
-                                              ),
-                                            actionLabel: 'Delete slide',
-                                            action: async () => {
-                                              await api(
-                                                `/api/slides/${slide.id}`,
-                                                'DELETE',
-                                              );
+                                    <ItemMenu
+                                      name={slide.name}
+                                      actions={[
+                                        {
+                                          key: 'open',
+                                          label: slide.readOnly
+                                            ? 'View'
+                                            : 'Edit',
+                                          icon: <Pencil size={16} />,
+                                          onSelect: () => setEditing(slide),
+                                        },
+                                        {
+                                          key: 'duplicate',
+                                          label: 'Duplicate',
+                                          icon: <Copy size={16} />,
+                                          onSelect: () =>
+                                            run(async () => {
+                                              await api('/api/slides', 'POST', {
+                                                ...slide,
+                                                managingGroupId:
+                                                  focusedHome?.groupId || null,
+                                                folderId: null,
+                                                name: `${slide.name.slice(0, 90)} copy`,
+                                              });
                                               await refresh();
-                                            },
-                                          })
-                                        }
-                                      >
-                                        <Trash2 size={16} />
-                                      </IconButton>
-                                    )}
+                                            }, 'Slide duplicated'),
+                                        },
+                                        !slide.readOnly && {
+                                          key: 'tags',
+                                          label: 'Tags',
+                                          icon: <Tags size={16} />,
+                                          onSelect: () => setTaggedSlide(slide),
+                                        },
+                                        !!slide.canShare && {
+                                          key: 'public',
+                                          label: slide.isPublic
+                                            ? 'Make private'
+                                            : 'Make public',
+                                          icon: <Globe size={16} />,
+                                          onSelect: () =>
+                                            run(
+                                              async () => {
+                                                await api(
+                                                  `/api/slides/${slide.id}/public`,
+                                                  'PUT',
+                                                  { public: !slide.isPublic },
+                                                );
+                                                await refresh();
+                                              },
+                                              slide.isPublic
+                                                ? 'Slide is private again'
+                                                : 'Slide is now public',
+                                            ),
+                                        },
+                                        !slide.readOnly &&
+                                          slide.canShare !== false && {
+                                            key: 'access',
+                                            label: 'Manage access',
+                                            icon: <Users size={16} />,
+                                            onSelect: () =>
+                                              setAccessResource({
+                                                kind: 'slide',
+                                                id: slide.id,
+                                                name: slide.name,
+                                              }),
+                                          },
+                                        adminControls && {
+                                          key: 'history',
+                                          label: 'History',
+                                          icon: <History size={16} />,
+                                          onSelect: () =>
+                                            setHistoryView({
+                                              kind: 'slide',
+                                              item: {
+                                                id: slide.id,
+                                                name: slide.name,
+                                              },
+                                            }),
+                                        },
+                                        !slide.readOnly && {
+                                          key: 'delete',
+                                          label: 'Delete',
+                                          icon: <Trash2 size={16} />,
+                                          destructive: true,
+                                          onSelect: () =>
+                                            setConfirm({
+                                              title: `Delete "${slide.name}"?`,
+                                              description:
+                                                'The slide will be permanently removed. Download or duplicate anything you want to keep first.',
+                                              dependencies:
+                                                library.playlists.filter(
+                                                  (p) =>
+                                                    p.items.some(
+                                                      (item) =>
+                                                        item.slideId ===
+                                                        slide.id,
+                                                    ) ||
+                                                    p.publishedSlideIds?.includes(
+                                                      slide.id,
+                                                    ),
+                                                ),
+                                              actionLabel: 'Delete slide',
+                                              action: async () => {
+                                                await api(
+                                                  `/api/slides/${slide.id}`,
+                                                  'DELETE',
+                                                );
+                                                await refresh();
+                                              },
+                                            }),
+                                        },
+                                      ]}
+                                    />
                                   </div>
                                   {slide.readOnly && (
                                     <div className="slide-read-only">
                                       View only
                                     </div>
                                   )}
-                                  <SlideMetadata
-                                    slide={slide}
-                                    onTags={() => setTaggedSlide(slide)}
-                                    onPublic={(next) =>
-                                      run(
-                                        async () => {
-                                          await api(
-                                            `/api/slides/${slide.id}/public`,
-                                            'PUT',
-                                            { public: next },
-                                          );
-                                          await refresh();
-                                        },
-                                        next
-                                          ? 'Slide is now public'
-                                          : 'Slide is private again',
-                                      )
+                                  <ItemMeta
+                                    name={slide.name}
+                                    isPublic={!!slide.isPublic}
+                                    tags={slide.tags}
+                                    access={slide.accessTags}
+                                    onAccess={
+                                      !slide.readOnly &&
+                                      slide.canShare !== false
+                                        ? () =>
+                                            setAccessResource({
+                                              kind: 'slide',
+                                              id: slide.id,
+                                              name: slide.name,
+                                            })
+                                        : undefined
                                     }
-                                    onAccess={() =>
-                                      setAccessResource({
-                                        kind: 'slide',
-                                        id: slide.id,
-                                        name: slide.name,
-                                      })
-                                    }
+                                    usage={usageLabel(
+                                      library.playlists.filter((p) =>
+                                        p.items.some(
+                                          (item) => item.slideId === slide.id,
+                                        ),
+                                      ).length,
+                                      library.devices.filter((d) =>
+                                        library.playlists.some(
+                                          (p) =>
+                                            d.playlistId === p.id &&
+                                            p.publishedSlideIds?.includes(
+                                              slide.id,
+                                            ),
+                                        ),
+                                      ).length,
+                                    )}
                                   />
                                 </article>
                               ))}
@@ -1851,13 +1941,9 @@ export default function App() {
                               value={playlistSort}
                               onChange={(e) => setPlaylistSort(e.target.value)}
                             >
-                              <option value="name">Playlist name A–Z</option>
-                              <option value="newest">
-                                Modified time (newest first)
-                              </option>
-                              <option value="oldest">
-                                Modified time (oldest first)
-                              </option>
+                              <option value="name">Name A–Z</option>
+                              <option value="newest">Newest first</option>
+                              <option value="oldest">Oldest first</option>
                             </select>
                           </label>
                         </div>,
@@ -1876,7 +1962,7 @@ export default function App() {
                             <div className="playlist-list">
                               {sortedPlaylists.map((p) => (
                                 <article
-                                  className="playlist-row"
+                                  className={`playlist-row${selectedItems.playlists.includes(p.id) ? ' is-selected' : ''}`}
                                   data-library-organized="true"
                                   key={p.id}
                                 >
@@ -1892,7 +1978,12 @@ export default function App() {
                                       }
                                     />
                                   )}
-                                  <div className="playlist-thumb">
+                                  <button
+                                    type="button"
+                                    className="playlist-thumb"
+                                    onClick={() => setPlaylist(p)}
+                                    aria-label={`${p.readOnly ? 'View' : 'Edit'} ${p.name}`}
+                                  >
                                     {library.slides.find(
                                       (s) => s.id === p.items[0]?.slideId,
                                     ) ? (
@@ -1905,7 +1996,7 @@ export default function App() {
                                     ) : (
                                       <ListVideo size={24} />
                                     )}
-                                  </div>
+                                  </button>
                                   <div className="playlist-name-info">
                                     <button
                                       className="title-button"
@@ -1950,13 +2041,33 @@ export default function App() {
                                             skipped
                                           </span>
                                         )}
-                                        <span className="dot-separator">/</span>{' '}
+                                        {' · '}
                                         {playlistDuration(p)} seconds
-                                        {p.fork ? ' / Linked fork' : ''}
-                                        {p.readOnly ? ' / View only' : ''}
+                                        {p.fork ? ' · Linked fork' : ''}
+                                        {p.readOnly ? ' · View only' : ''}
                                       </span>
                                     </button>
-                                    <OrganizationTags item={p} />
+                                    <ItemMeta
+                                      name={p.name}
+                                      tags={p.tags}
+                                      access={p.accessTags}
+                                      onAccess={
+                                        !p.readOnly && p.canShare !== false
+                                          ? () =>
+                                              setAccessResource({
+                                                kind: 'playlist',
+                                                id: p.id,
+                                                name: p.name,
+                                              })
+                                          : undefined
+                                      }
+                                      usage={usageLabel(
+                                        0,
+                                        library.devices.filter(
+                                          (d) => d.playlistId === p.id,
+                                        ).length,
+                                      ).replace(/^on /, 'On ')}
+                                    />
                                     {p.forkSyncError && (
                                       <p className="inline-error" role="alert">
                                         Sync paused: {p.forkSyncError}. The last
@@ -1991,77 +2102,110 @@ export default function App() {
                                     >
                                       <Play size={18} />
                                     </IconButton>
-                                    {!p.readOnly && (
-                                      <IconButton
-                                        label={`Edit ${p.name}`}
-                                        onClick={() => setPlaylist(p)}
-                                      >
-                                        <Pencil size={18} />
-                                      </IconButton>
-                                    )}
-                                    {p.publishedAt && (
-                                      <IconButton
-                                        label={`Fork ${p.name}`}
-                                        onClick={() => setForkMaster(p)}
-                                      >
-                                        <GitFork size={18} />
-                                      </IconButton>
-                                    )}
-                                    {adminControls && (
-                                      <IconButton
-                                        label={`History of ${p.name}`}
-                                        onClick={() =>
-                                          setHistoryView({
-                                            kind: 'playlist',
-                                            item: { id: p.id, name: p.name },
-                                          })
-                                        }
-                                      >
-                                        <History size={18} />
-                                      </IconButton>
-                                    )}
-                                    {!p.readOnly && p.canShare !== false && (
-                                      <ManageAccessButton
-                                        resourceName={p.name}
-                                        tags={p.accessTags}
-                                        onClick={() =>
-                                          setAccessResource({
-                                            kind: 'playlist',
-                                            id: p.id,
-                                            name: p.name,
-                                          })
-                                        }
-                                      />
-                                    )}
-                                    {!p.readOnly && (
-                                      <IconButton
-                                        label={`Delete ${p.name}`}
-                                        onClick={() =>
-                                          setConfirm({
-                                            title: `Delete "${p.name}"?`,
-                                            description: `This removes the playlist permanently. ${
-                                              library.devices
-                                                .filter(
-                                                  (d) => d.playlistId === p.id,
-                                                )
-                                                .map((d) => d.name)
-                                                .join(', ') ||
-                                              'No visible screens are assigned'
-                                            }. Assign another playlist to affected screens first. ${library.playlists.filter((f) => f.fork?.masterId === p.id).length} visible linked playlists depend on it.`,
-                                            actionLabel: 'Delete playlist',
-                                            action: async () => {
+                                    <ItemMenu
+                                      name={p.name}
+                                      actions={[
+                                        {
+                                          key: 'open',
+                                          label: p.readOnly ? 'View' : 'Edit',
+                                          icon: <Pencil size={16} />,
+                                          onSelect: () => setPlaylist(p),
+                                        },
+                                        !p.fork && {
+                                          key: 'duplicate',
+                                          label: 'Duplicate',
+                                          icon: <Copy size={16} />,
+                                          onSelect: () =>
+                                            run(async () => {
                                               await api(
-                                                `/api/playlists/${p.id}`,
-                                                'DELETE',
+                                                '/api/playlists',
+                                                'POST',
+                                                {
+                                                  name: `${p.name.slice(0, 90)} copy`,
+                                                  transition: p.transition,
+                                                  tags: p.tags || [],
+                                                  managingGroupId:
+                                                    focusedHome?.groupId ||
+                                                    null,
+                                                  items: p.items.map(
+                                                    (item) => ({
+                                                      slideId: item.slideId,
+                                                      duration: item.duration,
+                                                      startsAt: item.startsAt,
+                                                      expiresAt: item.expiresAt,
+                                                      scheduleEnabled:
+                                                        item.scheduleEnabled,
+                                                    }),
+                                                  ),
+                                                },
                                               );
                                               await refresh();
-                                            },
-                                          })
-                                        }
-                                      >
-                                        <Trash2 size={16} />
-                                      </IconButton>
-                                    )}
+                                            }, 'Playlist duplicated'),
+                                        },
+                                        !!p.publishedAt && {
+                                          key: 'fork',
+                                          label: 'Fork',
+                                          icon: <GitFork size={16} />,
+                                          onSelect: () => setForkMaster(p),
+                                        },
+                                        !p.readOnly && {
+                                          key: 'tags',
+                                          label: 'Tags',
+                                          icon: <Tags size={16} />,
+                                          onSelect: () => setTaggedPlaylist(p),
+                                        },
+                                        !p.readOnly &&
+                                          p.canShare !== false && {
+                                            key: 'access',
+                                            label: 'Manage access',
+                                            icon: <Users size={16} />,
+                                            onSelect: () =>
+                                              setAccessResource({
+                                                kind: 'playlist',
+                                                id: p.id,
+                                                name: p.name,
+                                              }),
+                                          },
+                                        adminControls && {
+                                          key: 'history',
+                                          label: 'History',
+                                          icon: <History size={16} />,
+                                          onSelect: () =>
+                                            setHistoryView({
+                                              kind: 'playlist',
+                                              item: { id: p.id, name: p.name },
+                                            }),
+                                        },
+                                        !p.readOnly && {
+                                          key: 'delete',
+                                          label: 'Delete',
+                                          icon: <Trash2 size={16} />,
+                                          destructive: true,
+                                          onSelect: () =>
+                                            setConfirm({
+                                              title: `Delete "${p.name}"?`,
+                                              description: `This removes the playlist permanently. ${
+                                                library.devices
+                                                  .filter(
+                                                    (d) =>
+                                                      d.playlistId === p.id,
+                                                  )
+                                                  .map((d) => d.name)
+                                                  .join(', ') ||
+                                                'No visible screens are assigned'
+                                              }. Assign another playlist to affected screens first. ${library.playlists.filter((f) => f.fork?.masterId === p.id).length} visible linked playlists depend on it.`,
+                                              actionLabel: 'Delete playlist',
+                                              action: async () => {
+                                                await api(
+                                                  `/api/playlists/${p.id}`,
+                                                  'DELETE',
+                                                );
+                                                await refresh();
+                                              },
+                                            }),
+                                        },
+                                      ]}
+                                    />
                                   </div>
                                 </article>
                               ))}
@@ -2107,7 +2251,7 @@ export default function App() {
                           aria-label="Screen view"
                         >
                           <IconButton
-                            label="Row view"
+                            label="List view"
                             active={screenLayout === 'list'}
                             onClick={() => setScreenLayout('list')}
                           >
@@ -2656,6 +2800,15 @@ export default function App() {
               ...new Set(library.slides.flatMap((slide) => slide.tags || [])),
             ]}
             onClose={() => setTaggedSlide(null)}
+            onChanged={refresh}
+          />
+          <SlideTagsDialog
+            slide={taggedPlaylist}
+            kind="playlists"
+            existingTags={[
+              ...new Set(library.playlists.flatMap((item) => item.tags || [])),
+            ]}
+            onClose={() => setTaggedPlaylist(null)}
             onChanged={refresh}
           />
           {transferDevice && (

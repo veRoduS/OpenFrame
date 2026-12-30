@@ -18,6 +18,7 @@ import {
   Tags,
   X,
 } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { api, type LibraryFolder, type LibraryOrganization } from './types';
 import { orderedTree, indentedName, isWithin } from './hierarchy';
 import { TagInput } from './tag-input';
@@ -76,6 +77,8 @@ export function LibraryOrganizationToolbar({
   refresh,
   onAccess,
   onBulkAccess,
+  onBulkDelete,
+  visibleIds,
   children,
   showTagFilter = true,
 }: {
@@ -93,6 +96,8 @@ export function LibraryOrganizationToolbar({
   refresh: () => Promise<void>;
   onAccess: (folder: LibraryFolder) => void;
   onBulkAccess?: (ids: string[]) => void;
+  onBulkDelete?: (ids: string[]) => void;
+  visibleIds?: string[];
 }) {
   const [error, setError] = useState('');
   const [foldersOpen, setFoldersOpen] = useState(false);
@@ -144,6 +149,12 @@ export function LibraryOrganizationToolbar({
   const selection = selected.filter((id) =>
     items.some((item) => item.id === id && !item.readOnly),
   );
+  const selectableVisible = (visibleIds || []).filter((id) =>
+    items.some((item) => item.id === id && !item.readOnly),
+  );
+  const selectedVisible = selectableVisible.filter((id) =>
+    selected.includes(id),
+  ).length;
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError('');
@@ -408,40 +419,77 @@ export function LibraryOrganizationToolbar({
                 <X size={16} />
               </button>
             )}
-            {!!selection.length && (
-              <>
-                {onBulkAccess && (
+          </div>
+          {!!selectableVisible.length && (
+            <div className="media-selection-bar">
+              <label htmlFor={`select-visible-${kind}`}>
+                <Checkbox
+                  id={`select-visible-${kind}`}
+                  checked={selectedVisible === selectableVisible.length}
+                  indeterminate={
+                    selectedVisible > 0 &&
+                    selectedVisible < selectableVisible.length
+                  }
+                  disabled={busy}
+                  onCheckedChange={(checked) =>
+                    onSelect(
+                      checked
+                        ? [...new Set([...selected, ...selectableVisible])]
+                        : selected.filter(
+                            (id) => !selectableVisible.includes(id),
+                          ),
+                    )
+                  }
+                />
+                <span>
+                  {selection.length
+                    ? `${selection.length} selected`
+                    : 'Select visible'}
+                </span>
+              </label>
+              {!!selection.length && (
+                <>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Clear selection"
+                    onClick={() => onSelect([])}
+                  >
+                    <X size={16} />
+                  </button>
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => onBulkAccess(selection)}
+                    onClick={() => setOrganize(true)}
                   >
-                    <Shield size={16} />
-                    Assign access
+                    <Tags size={16} />
+                    Move / tag
                   </button>
-                )}
-                <span className="selection-count">
-                  {selection.length} selected
-                </span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setOrganize(true)}
-                >
-                  <Tags size={16} />
-                  Move / tag
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="Clear selection"
-                  onClick={() => onSelect([])}
-                >
-                  <X size={16} />
-                </button>
-              </>
-            )}
-          </div>
+                  {onBulkAccess && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onBulkAccess(selection)}
+                    >
+                      <Shield size={16} />
+                      Assign access
+                    </button>
+                  )}
+                  {onBulkDelete && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Delete selected ${kind}`}
+                      disabled={busy}
+                      onClick={() => onBulkDelete(selection)}
+                    >
+                      <Trash2 size={17} />
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
           {children}
         </div>
       </div>
@@ -660,14 +708,4 @@ export function LibraryOrganizationToolbar({
       </Dialog>
     </section>
   );
-}
-
-export function OrganizationTags({ item }: { item: Item }) {
-  return (item.tags || []).length ? (
-    <div className="library-item-tags" aria-label={`Tags for ${item.name}`}>
-      {item.tags!.slice(0, 3).map((tag) => (
-        <span key={tag}>{tag}</span>
-      ))}
-    </div>
-  ) : null;
 }

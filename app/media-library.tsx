@@ -15,6 +15,7 @@ import {
   List,
   Pencil,
   Trash2,
+  Users,
   FolderInput,
   Tags,
   X,
@@ -43,7 +44,8 @@ import {
 import { api, type Asset, type MediaFolder } from './types';
 import { visibleMedia, parseTags } from './media-utils.mjs';
 import { TagInput } from './tag-input';
-import { ManageAccessButton } from './resource-access';
+import { ItemMenu } from './components/ui/item-menu';
+import { toast } from './toast';
 
 type FormMode = 'folder' | 'rename-folder' | 'asset' | 'move' | 'tags' | null;
 export function MediaLibrary({
@@ -163,7 +165,6 @@ export function MediaLibrary({
   const [deleting, setDeleting] = useState<'assets' | 'folder' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [shareUpload, setShareUpload] = useState(false);
   const [videoProfile, setVideoProfile] = useState<'economy' | 'quality'>(
     'economy',
@@ -255,7 +256,7 @@ export function MediaLibrary({
       await api('/api/assets/batch', 'POST', { ids, folderId: target });
       await onRefresh();
       setSelected(new Set());
-      setNotice(`Moved ${ids.length} media file${ids.length === 1 ? '' : 's'}`);
+      toast(`Moved ${ids.length} media file${ids.length === 1 ? '' : 's'}`);
     });
   }
   function canDrop(target: string | null) {
@@ -281,7 +282,7 @@ export function MediaLibrary({
         parentId: target,
       });
       await onRefresh();
-      setNotice(`Moved ${item.name}`);
+      toast(`Moved ${item.name}`);
     });
   }
   const selectableVisible = filtered.filter((a) => !a.readOnly);
@@ -304,7 +305,6 @@ export function MediaLibrary({
   function run(action: () => Promise<void>) {
     setBusy(true);
     setError('');
-    setNotice('');
     void action()
       .catch((e) => setError((e as Error).message))
       .finally(() => setBusy(false));
@@ -357,7 +357,7 @@ export function MediaLibrary({
       });
     await onRefresh();
     setMode(null);
-    setNotice('Changes saved');
+    toast('Changes saved');
     if (mode === 'move') setSelected(new Set());
   }
   async function remove() {
@@ -373,7 +373,7 @@ export function MediaLibrary({
     }
     await onRefresh();
     setDeleting(null);
-    setNotice('Deleted');
+    toast('Deleted');
   }
   const titles = {
     folder: 'New folder',
@@ -788,7 +788,6 @@ export function MediaLibrary({
               {error}
             </p>
           )}
-          {notice && <output className="media-notice">{notice}</output>}
           {filtered.length ? (
             <div
               className={
@@ -858,7 +857,7 @@ export function MediaLibrary({
                     <span className="media-dimensions">
                       {a.kind === 'video'
                         ? `${Math.round((a.durationMs || 0) / 1000)} sec · ${(a.bytes / (1024 * 1024)).toFixed(1)} MB`
-                        : `${a.width} x ${a.height} / ${(a.bytes / 1024).toFixed(0)} KB`}
+                        : `${a.width} × ${a.height} · ${(a.bytes / 1024).toFixed(0)} KB`}
                     </span>
                     <span
                       className="media-folder-name"
@@ -910,17 +909,52 @@ export function MediaLibrary({
                       )}
                     </div>
                   </div>
-                  {!onPick &&
-                    onManageAccess &&
-                    !a.readOnly &&
-                    a.canShare !== false && (
-                      <ManageAccessButton
-                        maxTags={1}
-                        resourceName={a.name}
-                        tags={a.accessTags}
-                        onClick={() => onManageAccess(a)}
-                      />
-                    )}
+                  {!onPick && (
+                    <ItemMenu
+                      name={a.name}
+                      actions={[
+                        {
+                          key: 'open',
+                          label: a.readOnly ? 'View details' : 'Edit details',
+                          icon: <Pencil size={16} />,
+                          onSelect: () => open('asset', a),
+                        },
+                        !a.readOnly && {
+                          key: 'tags',
+                          label: 'Tags',
+                          icon: <Tags size={16} />,
+                          onSelect: () => open('asset', a),
+                        },
+                        !!onManageAccess &&
+                          !a.readOnly &&
+                          a.canShare !== false && {
+                            key: 'access',
+                            label: 'Manage access',
+                            icon: <Users size={16} />,
+                            onSelect: () => onManageAccess(a),
+                          },
+                        !a.readOnly && {
+                          key: 'delete',
+                          label: 'Delete',
+                          icon: <Trash2 size={16} />,
+                          destructive: true,
+                          onSelect: () => {
+                            setError('');
+                            setSelected(new Set([a.id]));
+                            setDeleting('assets');
+                          },
+                        },
+                      ]}
+                    />
+                  )}
+                  {!!a.accessTags?.length && (
+                    <span
+                      className="item-chip shared media-shared"
+                      title={`Shared with ${a.accessTags.map((t) => t.name).join(', ')}`}
+                    >
+                      <Users size={13} /> {a.accessTags.length}
+                    </span>
+                  )}
                 </article>
               ))}
             </div>
