@@ -172,10 +172,9 @@ try {
   assert.equal(saved.layers[1].data.feedId, null);
   assert.equal(saved.layers[2].data.feedId, manual.id);
   await preview.clock.fastForward(16000);
-  await visible
-    .getByText('Waiting for data', { exact: true })
-    .first()
-    .waitFor();
+  // The manual widget already shows "Waiting for data", so wait for both
+  // disconnected widgets rather than the first match.
+  await visible.getByText('Waiting for data', { exact: true }).nth(2).waitFor();
   assert.equal(await visible.getByText('75', { exact: true }).count(), 0);
   await page
     .locator('.data-feed-open')
