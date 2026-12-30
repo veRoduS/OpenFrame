@@ -36,3 +36,46 @@ export function formatAgo(iso: string, now = Date.now()): string {
   if (hours < 24) return `${hours} hr ago`;
   return formatCentral(iso);
 }
+
+const partsFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Chicago',
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+function centralWallTime(ms: number) {
+  const parts = Object.fromEntries(
+    partsFormatter.formatToParts(new Date(ms)).map((p) => [p.type, p.value]),
+  );
+  return Date.UTC(
+    +parts.year,
+    +parts.month - 1,
+    +parts.day,
+    +parts.hour,
+    +parts.minute,
+  );
+}
+// "2026-12-03T11:12" typed as Central wall time → UTC ISO string.
+export function centralInputToIso(value: string, endOfMinute = false) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return '';
+  const wall = Date.UTC(
+    +match[1],
+    +match[2] - 1,
+    +match[3],
+    +match[4],
+    +match[5],
+  );
+  let utc = wall + (wall - centralWallTime(wall));
+  utc += wall - centralWallTime(utc);
+  return new Date(utc + (endOfMinute ? 59999 : 0)).toISOString();
+}
+// The reverse, for showing a stored UTC time in a Central datetime input.
+export function isoToCentralInput(iso: string) {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '';
+  return new Date(centralWallTime(ms)).toISOString().slice(0, 16);
+}

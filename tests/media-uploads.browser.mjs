@@ -275,7 +275,7 @@ try {
   assert.match(
     await page
       .locator('.media-entry-info')
-      .filter({ hasText: 'loop.mov' })
+      .filter({ hasText: 'MOV ·' })
       .locator('.media-dimensions')
       .textContent(),
     /MB/,

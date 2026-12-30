@@ -162,7 +162,7 @@ try {
   await page
     .getByRole('heading', { name: 'Audit & history', exact: true })
     .waitFor();
-  await page.getByLabel('Resource type', { exact: true }).fill('slide');
+  await page.getByLabel('Resource type', { exact: true }).selectOption('slide');
   await page
     .getByRole('button', { name: 'Review', exact: true })
     .first()

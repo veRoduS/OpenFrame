@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { SidebarMenuButton, useSidebar } from './components/ui/sidebar';
 
 export const workspaceRoutes = {
+  home: '/dashboard/home',
   slides: '/dashboard',
   playlists: '/dashboard/playlists',
   devices: '/dashboard/screens',

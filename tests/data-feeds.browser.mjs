@@ -148,10 +148,10 @@ try {
   await page.getByRole('button', { name: 'New slide', exact: true }).click();
   await page.locator('.layer-list button').first().click();
   await page.getByRole('button', { name: 'Delete layer', exact: true }).click();
-  await page.getByText('More widgets & tools', { exact: true }).click();
   for (const name of ['metric', 'progress bar', 'line graph', 'bar chart']) {
+    await page.getByRole('button', { name: 'Widgets', exact: true }).click();
     await page
-      .getByRole('button', { name: `Add ${name} widget`, exact: true })
+      .getByRole('menuitem', { name: `Add ${name} widget`, exact: true })
       .click();
     await page.getByLabel('Data feed', { exact: true }).selectOption(chart.id);
     await page

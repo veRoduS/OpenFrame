@@ -53,7 +53,7 @@ try {
   await page.keyboard.press('End');
   assert.equal(
     await accountTabs
-      .getByRole('tab', { name: 'My password', exact: true })
+      .getByRole('tab', { name: 'Users', exact: true })
       .getAttribute('aria-selected'),
     'true',
   );
@@ -72,10 +72,12 @@ try {
     await page.getByLabel('Join a group', { exact: true }).count(),
     0,
   );
-  await page.getByLabel('New group', { exact: true }).fill('Campus displays');
+  await page.getByRole('button', { name: 'New group', exact: true }).click();
+  await page.getByLabel('Group name', { exact: true }).fill('Campus displays');
   await page.getByRole('button', { name: 'Create group', exact: true }).click();
   await page.getByRole('heading', { name: 'Campus displays' }).waitFor();
   await page.getByRole('tab', { name: 'Users', exact: true }).click();
+  await page.getByRole('button', { name: 'New user', exact: true }).click();
   await page.getByLabel('Full name').fill('Jordan Taylor');
   await page.getByLabel('Username', { exact: true }).fill('jordan');
   await page.getByRole('button', { name: 'Add user', exact: true }).click();
@@ -193,7 +195,7 @@ try {
   await member.getByLabel('Username', { exact: true }).fill('jordan');
   await member.getByLabel('Password', { exact: true }).fill(generatedPassword);
   await member.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await member.getByRole('heading', { name: 'Slides', exact: true }).waitFor();
+  await member.getByRole('heading', { name: 'Home', exact: true }).waitFor();
   assert.equal(
     await member
       .getByRole('button', { name: 'Users & Groups', exact: true })
@@ -237,9 +239,7 @@ try {
     await member.getByRole('button', { name: 'Invite member' }).count(),
     0,
   );
-  await member
-    .getByRole('button', { name: 'My password', exact: true })
-    .click();
+  await member.getByRole('button', { name: /^My account: / }).click();
   await member
     .getByLabel('Current password', { exact: true })
     .fill(generatedPassword);

@@ -204,9 +204,7 @@ try {
       .getByLabel('Data feed', { exact: true })
       .selectOption({ label: 'Replacement metrics · production' });
   }
-  await page
-    .getByRole('button', { name: 'Save and update screens', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Save slide', exact: true }).click();
   await page.getByText('All changes saved', { exact: true }).waitFor();
   saved = (await api('/api/library')).slides.find((s) => s.id === slide.id);
   for (let i = 0; i < 2; i++) {

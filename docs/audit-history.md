@@ -5,6 +5,12 @@ and all history endpoints require administrator permission. Existing site histor
 remains available separately. Application history begins on installation; changes
 made before this version cannot be reconstructed.
 
+Settings has a side menu (Sites, Data feeds, Stock quotes, Fonts, Audit history).
+The audit filters are a search box, a **Person** picker, a **Resource type** list,
+an **Action** list (actions seen in the loaded history) and **From/To** times
+entered in US Central time; the app converts them to UTC for the API. Click a
+person's name in the table to show only their changes.
+
 The log records actor IDs/names, UTC time, action/route, resource IDs/names, and
 before/after versions for slides, playlists, sharing, ownership, groups and
 memberships. Media uploads and metadata, fonts, users, sites, API-key metadata and

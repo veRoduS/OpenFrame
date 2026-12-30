@@ -98,7 +98,7 @@ export function LibraryFilters({
   );
   return (
     <section
-      className={`library-filters${groupAlwaysVisible ? ' has-group-filter' : ''}${onSiteChange ? ' has-site-filter' : ''}`}
+      className={`library-filters${groupAlwaysVisible ? ' has-group-filter' : ''}${onSiteChange ? ' has-site-filter' : ''}${expanded ? ' filters-open' : ''}`}
       aria-label={`${noun} filters`}
     >
       <label className="library-search">

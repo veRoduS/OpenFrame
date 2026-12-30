@@ -3,7 +3,7 @@
 Admins other than the account whose username is `admin` can choose a home
 workspace using **Set home store/group** beneath their name in the bottom-left
 sidebar. Choose either a store or a group. A store needs an access group
-configured under **Settings → Data feeds → Sites**, so its slides and playlists
+configured under **Settings → Sites**, so its slides and playlists
 can be matched to the right group.
 
 Choosing a home workspace starts **Home mode**. The switch beside the account

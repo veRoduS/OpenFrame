@@ -88,8 +88,9 @@ try {
   await editor.goto(`${base}/dashboard`);
   await editor.getByRole('button', { name: /^Slides/ }).click();
   await editor.getByRole('button', { name: 'New slide', exact: true }).click();
+  await editor.getByRole('button', { name: 'Widgets', exact: true }).click();
   await editor
-    .getByRole('button', { name: 'Metric card', exact: true })
+    .getByRole('menuitem', { name: 'Add metric widget', exact: true })
     .click();
   const feedPicker = editor.getByLabel('Data feed', { exact: true });
   const storeOptions = feedPicker.locator(
@@ -186,9 +187,7 @@ try {
   page.setDefaultTimeout(10000);
   await page.goto(base + '/dashboard/screens');
   const row = page.locator('.device-row').filter({ hasText: 'North lobby' });
-  await row
-    .getByRole('button', { name: 'Enter pairing code', exact: true })
-    .click();
+  await row.getByRole('button', { name: 'Approve', exact: true }).click();
   const pairing = page.getByRole('dialog').filter({
     has: page.getByRole('heading', { name: 'Pair a screen', exact: true }),
   });
@@ -265,7 +264,10 @@ try {
     rotation: 0,
   });
   await heartbeat(1);
-  await row.getByRole('button', { name: 'Transfer site', exact: true }).click();
+  await row.getByRole('button', { name: /^More actions for / }).click();
+  await page
+    .getByRole('menuitem', { name: /^Transfer .* to another site$/ })
+    .click();
   const transfer = page.getByRole('dialog').filter({
     has: page.getByRole('heading', {
       name: 'Transfer North lobby',
@@ -399,15 +401,13 @@ try {
       .count(),
     0,
   );
+  // A member can approve but not rename or remove a pending screen.
   assert.equal(
     await memberRow
-      .getByRole('button', { name: 'Remove pending screen', exact: true })
-      .count(),
-    0,
-  );
-  assert.equal(
-    await memberRow
-      .getByRole('button', { name: 'Rename South staff TV', exact: true })
+      .getByRole('button', {
+        name: 'More actions for South staff TV',
+        exact: true,
+      })
       .count(),
     0,
   );
@@ -423,9 +423,7 @@ try {
     403,
   );
   await otherPage.setViewportSize({ width: 390, height: 844 });
-  await memberRow
-    .getByRole('button', { name: 'Enter pairing code', exact: true })
-    .click();
+  await memberRow.getByRole('button', { name: 'Approve', exact: true }).click();
   const memberPairing = otherPage.getByRole('dialog').filter({
     has: otherPage.getByRole('heading', {
       name: 'Pair a screen',
@@ -451,23 +449,26 @@ try {
     .click();
   await memberPairing.waitFor({ state: 'hidden' });
   await memberRow
-    .getByRole('button', { name: 'Rename South staff TV', exact: true })
-    .waitFor();
-  assert.equal(
-    await memberRow
-      .getByRole('button', { name: 'Enter pairing code', exact: true })
-      .count(),
-    0,
+    .getByRole('button', {
+      name: 'More actions for South staff TV',
+      exact: true,
+    })
+    .click();
+  await otherPage.getByRole('menuitem').first().waitFor();
+  const memberActions = await otherPage
+    .getByRole('menuitem')
+    .evaluateAll((items) =>
+      items.map((item) => item.getAttribute('aria-label')),
+    );
+  await otherPage.keyboard.press('Escape');
+  assert.ok(memberActions.includes('Rename South staff TV'), memberActions);
+  assert.ok(
+    !memberActions.some((name) => /^(Transfer|Revoke)/.test(name)),
+    memberActions,
   );
   assert.equal(
     await memberRow
-      .getByRole('button', { name: 'Transfer site', exact: true })
-      .count(),
-    0,
-  );
-  assert.equal(
-    await memberRow
-      .getByRole('button', { name: 'Revoke screen', exact: true })
+      .getByRole('button', { name: 'Approve', exact: true })
       .count(),
     0,
   );
@@ -485,13 +486,13 @@ try {
     { role: 'remove' },
   );
   await otherPage.reload();
-  await otherPage
-    .getByLabel('Filter screens by site', { exact: true })
-    .waitFor();
-  await otherPage.waitForFunction(
-    () =>
-      document.querySelector('[aria-label="Filter screens by site"]').value ===
-      '',
+  // With no screens left the filters are hidden and the empty state shows.
+  await otherPage.locator('.empty-state').waitFor();
+  assert.equal(
+    await otherPage
+      .getByLabel('Filter screens by site', { exact: true })
+      .count(),
+    0,
   );
   assert.equal(await otherPage.locator('.device-row').count(), 0);
   await otherContext.close();

@@ -28,11 +28,14 @@ export type ItemAction = {
   onSelect: () => void;
   disabled?: boolean;
   destructive?: boolean;
+  // Overrides the accessible name when "Label name" reads badly.
+  ariaLabel?: string;
 };
 
 // Accessible names keep the wording the old inline buttons used, so
 // "Manage access to Lobby" reads the same to a screen reader everywhere.
 function accessibleName(action: ItemAction, name: string) {
+  if (action.ariaLabel) return action.ariaLabel;
   if (action.key === 'access') return `Manage access to ${name}`;
   if (action.key === 'tags') return `Tags for ${name}`;
   if (action.key === 'history') return `History of ${name}`;
