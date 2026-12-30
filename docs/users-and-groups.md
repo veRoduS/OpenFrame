@@ -110,7 +110,7 @@ When someone can see a slide, playlist, screen or media item but cannot change i
 
 ## Slide, playlist and screen history
 
-Signed-in admins see a **History** button in the header of **Slides**, **Playlists** and **Screens**, and a history icon on each slide, playlist and screen. The header button covers every item of that type; an item's icon scopes it to that item. Entries show who did it and when, newest first, in US Central time (for example "Dec 3, 2026, 11:24 AM CST"), regardless of the viewer's device settings.
+Signed-in admins see a **History** button in the header of **Slides**, **Playlists** and **Screens**, and a history icon on each slide, playlist and screen. The header button covers every item of that type; an item's icon scopes it to that item. Entries show who did it and when, newest first, in US Central time (for example "Dec 3, 2026, 11:24 AM CST"), regardless of the viewer's device settings. Publish times, screen heartbeats, API key dates and the Settings audit log use the same zone and format.
 
 - **Slides:** created, edited, deleted, shared, made public, and added to or removed from a playlist.
 - **Playlists:** created, renamed, deleted, published, shared, and which slides were added or removed (or reordered).

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatCentral } from './central-time';
 import { api } from './types';
 import {
   Dialog,
@@ -141,7 +142,7 @@ export function AuditHistory({ refresh }: { refresh: () => Promise<void> }) {
         <table>
           <thead>
             <tr>
-              <th>Time (UTC)</th>
+              <th>Time</th>
               <th>Who</th>
               <th>Item</th>
               <th>Change</th>
@@ -151,7 +152,9 @@ export function AuditHistory({ refresh }: { refresh: () => Promise<void> }) {
           <tbody>
             {page.entries.map((entry) => (
               <tr key={entry.sequence}>
-                <td>{entry.createdAt}</td>
+                <td title={entry.createdAt}>
+                  {formatCentral(entry.createdAt)}
+                </td>
                 <td>
                   <button
                     title={entry.actorId}

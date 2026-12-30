@@ -2,6 +2,10 @@
 
 Versions follow the project's [milestone policy](docs/releases.md), not feature-based SemVer increments. Entries are local development history unless identified by a published Git tag/release. No historical release dates or GitHub publications are implied.
 
+## [0.37.2] - 2026-12-30
+
+- Use the brand fonts in the app, restyle dropdowns, color-code status badges, add toast messages, and show every timestamp in US Central time
+
 ## [0.37.1] - 2026-12-30
 
 - Update Vite to 8.1.7 for the development server security advisory

@@ -1,4 +1,6 @@
 import { siteContentIds } from './site-content.mjs';
+import { formatCentral } from './central-time';
+import { Toaster, completedLabel, toast } from './toast';
 import { BulkSlideAccessDialog } from './bulk-slide-access';
 import { AuditHistory } from './audit-history';
 import { HistoryDialog, type HistoryKind } from './history-dialog';
@@ -470,7 +472,7 @@ export default function App() {
         : current[kind].filter((value) => value !== id),
     }));
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const setNotice = (message: string) => toast(message);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Slide | null>(null);
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
@@ -712,11 +714,6 @@ export default function App() {
     );
     return () => clearInterval(t);
   }, [auth, view]);
-  useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => setNotice(''), 4500);
-    return () => clearTimeout(t);
-  }, [notice]);
   const {
     uploadBatch: upload,
     uploading,
@@ -1971,7 +1968,7 @@ export default function App() {
                                     className={`badge ${p.publicationState === 'changes' ? 'amber' : p.publishedAt ? 'green' : ''}`}
                                     title={
                                       p.publishedAt
-                                        ? `Last published ${new Date(p.publishedAt).toLocaleString()}`
+                                        ? `Last published ${formatCentral(p.publishedAt)}`
                                         : undefined
                                     }
                                   >
@@ -2360,6 +2357,13 @@ export default function App() {
                   slide,
                 );
                 await refresh();
+                toast(
+                  library.playlists.some((p) =>
+                    p.publishedSlideIds?.includes(saved.id),
+                  )
+                    ? 'Slide saved. Screens update on their next sync.'
+                    : 'Slide saved',
+                );
                 return saved;
               }}
             />
@@ -2431,7 +2435,11 @@ export default function App() {
                   ?.name
               }
               onClose={() => setPlaylist(null)}
-              onSave={savePlaylist}
+              onSave={async (p) => {
+                const saved = await savePlaylist(p);
+                toast('Draft saved');
+                return saved;
+              }}
               onSharePlan={(candidate) =>
                 api<PlaylistShareChange[]>(
                   `/api/playlists/${candidate.id || 'new'}/share-plan`,
@@ -2458,6 +2466,7 @@ export default function App() {
                   throw new Error(
                     'Published playlist is unavailable. Refresh the library.',
                   );
+                toast('Playlist published');
                 return published;
               }}
               onPreview={(id, version = 'draft') => setPreview({ id, version })}
@@ -2769,6 +2778,9 @@ export default function App() {
                 onClick={() =>
                   run(async () => {
                     await confirm!.action();
+                    toast(
+                      completedLabel(confirm!.actionLabel || 'Delete item'),
+                    );
                     setConfirm(null);
                   })
                 }
@@ -2825,12 +2837,7 @@ export default function App() {
               />
             )}
           </Modal>
-          {notice && (
-            <output className="notification">
-              <CheckCircle2 size={18} />
-              {notice}
-            </output>
-          )}
+          <Toaster />
         </SidebarProvider>
       )}
       {auth?.authenticated && uploadNotice}
@@ -2949,11 +2956,13 @@ function DeviceRow({
           {nameError && <p className="inline-error">{nameError}</p>}
           <span>
             {device.lastSeen
-              ? `Last heartbeat: ${new Date(device.lastSeen).toLocaleString()}`
+              ? `Last heartbeat: ${formatCentral(device.lastSeen)}`
               : 'Last heartbeat: not yet received'}
           </span>
         </div>
-        <span className={`badge ${device.approved && online ? 'green' : ''}`}>
+        <span
+          className={`badge ${!device.approved ? 'amber' : online ? 'green' : 'red'}`}
+        >
           {!device.approved
             ? 'Awaiting approval'
             : online
@@ -5541,7 +5550,7 @@ function PlaylistEditor({
             </strong>
             <span>
               {p.publishedAt
-                ? `Last published ${new Date(p.publishedAt).toLocaleString()}. Save draft keeps playlist edits off screens until you publish.`
+                ? `Last published ${formatCentral(p.publishedAt)}. Save draft keeps playlist edits off screens until you publish.`
                 : 'Publish when ready, then assign this playlist to a screen.'}
             </span>
           </output>

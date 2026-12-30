@@ -1104,3 +1104,109 @@ button[data-variant='destructive']:hover:not(:disabled) {
     flex-wrap: wrap;
   }
 }
+
+/* One select style everywhere: the OS arrow is replaced by the app's chevron,
+   and selects match text inputs in height, border and hover state. */
+:is(
+    .app-shell,
+    .of-modal,
+    .editor-overlay,
+    .auth-screen,
+    [data-slot='sheet-content']
+  )
+  select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23586b5f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px 16px;
+  padding-inline-end: 34px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+:is(
+    .app-shell,
+    .of-modal,
+    .editor-overlay,
+    .auth-screen,
+    [data-slot='sheet-content']
+  )
+  select:not([multiple]):not([size]):hover:not(:disabled) {
+  border-color: #5f7468;
+}
+:is(
+    .app-shell,
+    .of-modal,
+    .editor-overlay,
+    .auth-screen,
+    [data-slot='sheet-content']
+  )
+  select:not([multiple]):not([size]):disabled {
+  cursor: default;
+  background-color: #f4f6f4;
+}
+:is(
+    .app-shell,
+    .of-modal,
+    .editor-overlay,
+    .auth-screen,
+    [data-slot='sheet-content']
+  )
+  :is(
+    input:not([type='color']):not([type='checkbox']):not([type='radio']):not(
+        [type='range']
+      ):not([type='file']),
+    select:not([multiple]):not([size])
+  ) {
+  min-height: 38px;
+}
+.properties-panel
+  :is(
+    input:not([type='color']):not([type='checkbox']):not([type='radio']):not(
+        [type='range']
+      ):not([type='file']),
+    select:not([multiple]):not([size])
+  ) {
+  min-height: 32px;
+}
+
+/* Status badges share one meaning everywhere: green is live, amber needs
+   attention, red is offline or failing, neutral grey is a draft or inactive. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  background: #eef1ef;
+  color: #4d5d53;
+}
+.badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.85;
+}
+.badge.green {
+  background: #e3f1e7;
+  color: #1f6a41;
+}
+.badge.amber {
+  background: #fff1cc;
+  color: #7a5200;
+}
+.badge.red {
+  background: #fbe5e6;
+  color: #a1323b;
+}

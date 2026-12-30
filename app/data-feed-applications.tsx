@@ -1,4 +1,5 @@
 import { KeyExpiryFields, KeyExpiryEditor } from './api-key-expiry';
+import { formatCentral, formatCentralDate } from './central-time';
 import { SiteHistory } from './site-history';
 import { useEffect, useState } from 'react';
 import { Copy, KeyRound, Plus } from 'lucide-react';
@@ -455,9 +456,9 @@ export function DataFeedApplications({
                       ? 'Revoked'
                       : key.expiresAt === null
                         ? 'Never expires'
-                        : `Expires ${new Date(key.expiresAt).toLocaleDateString()}`}
+                        : `Expires ${formatCentralDate(key.expiresAt)}`}
                     {key.lastUsedAt
-                      ? ` · Last used ${new Date(key.lastUsedAt).toLocaleString()}`
+                      ? ` · Last used ${formatCentral(key.lastUsedAt)}`
                       : ' · Not used yet'}
                   </small>
                 </div>
