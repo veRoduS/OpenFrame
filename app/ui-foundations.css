@@ -1210,3 +1210,11 @@ button[data-variant='destructive']:hover:not(:disabled) {
   background: #fbe5e6;
   color: #a1323b;
 }
+
+/* The page heading already names the view on desktop; the top bar only
+   carries the sidebar button and title on phones. */
+@media (min-width: 768px) {
+  .main-workspace > .topbar {
+    display: none;
+  }
+}

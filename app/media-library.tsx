@@ -951,7 +951,7 @@ export function MediaLibrary({
                 disabled={busy}
               >
                 <Upload size={16} />
-                Upload media
+                Upload files
               </button>
             </div>
           )}

@@ -292,7 +292,7 @@ try {
   await page.reload();
   await page.getByText('Screens', { exact: true }).first().click();
   await page
-    .getByText(/^Last heartbeat:/)
+    .getByText(/^(Last seen|Never connected)/)
     .first()
     .waitFor();
   const recoveryRow = page

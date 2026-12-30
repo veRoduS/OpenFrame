@@ -138,8 +138,8 @@ export function AuditHistory({ refresh }: { refresh: () => Promise<void> }) {
           {error}
         </p>
       )}
-      <div style={{ overflowX: 'auto' }}>
-        <table>
+      <div className="audit-table-wrap">
+        <table className="audit-table">
           <thead>
             <tr>
               <th>Time</th>

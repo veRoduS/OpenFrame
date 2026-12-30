@@ -25,3 +25,14 @@ export function formatCentralDate(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : dateFormatter.format(date);
 }
+// "just now", "5 min ago", "3 hr ago", then the Central date for older times.
+export function formatAgo(iso: string, now = Date.now()): string {
+  const then = Date.parse(iso);
+  if (!Number.isFinite(then)) return iso;
+  const minutes = Math.round((now - then) / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  return formatCentral(iso);
+}

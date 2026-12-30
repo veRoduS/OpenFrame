@@ -161,7 +161,7 @@ export function ResourceAccessDialog({
                 });
               }}
             >
-              <option value="">Personal ownership</option>
+              <option value="">Personal (only you)</option>
               {access.managingGroupId &&
                 !groups.some(
                   (group) => group.id === access.managingGroupId,

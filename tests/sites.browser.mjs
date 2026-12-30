@@ -467,7 +467,7 @@ try {
   );
   assert.equal(
     await memberRow
-      .getByRole('button', { name: 'Revoke device', exact: true })
+      .getByRole('button', { name: 'Revoke screen', exact: true })
       .count(),
     0,
   );

@@ -1,5 +1,5 @@
 import { siteContentIds } from './site-content.mjs';
-import { formatCentral } from './central-time';
+import { formatAgo, formatCentral } from './central-time';
 import { Toaster, completedLabel, toast } from './toast';
 import { BulkSlideAccessDialog } from './bulk-slide-access';
 import { AuditHistory } from './audit-history';
@@ -144,6 +144,7 @@ import {
 import {
   api,
   newLayer,
+  placeClear,
   playlistDuration,
   type Asset,
   type Device,
@@ -1287,8 +1288,6 @@ export default function App() {
             <header className="topbar">
               <div className="breadcrumb">
                 <SidebarTrigger />
-                <span>Workspace</span>
-                <span>/</span>
                 <strong>{viewInfo[view].title}</strong>
               </div>
             </header>
@@ -1436,7 +1435,7 @@ export default function App() {
                           onClick={() => setPairOpen(true)}
                         >
                           <Plus size={18} />
-                          Pair a screen
+                          Add screen
                         </button>
                       )}
                     </>
@@ -1821,11 +1820,12 @@ export default function App() {
                               <LayoutTemplate size={38} strokeWidth={1.4} />
                               <h2>Your first slide starts here.</h2>
                               <button
+                                className="primary"
                                 onClick={() => run(createSlide)}
                                 disabled={busy}
                               >
                                 <Plus size={18} />
-                                Create a slide
+                                Create your first slide
                               </button>
                             </div>
                           )}
@@ -2071,6 +2071,7 @@ export default function App() {
                               <ListVideo size={38} strokeWidth={1.4} />
                               <h2>A sequence for every screen.</h2>
                               <button
+                                className="primary"
                                 onClick={() =>
                                   setPlaylist({
                                     id: '',
@@ -2083,7 +2084,7 @@ export default function App() {
                                 }
                               >
                                 <Plus size={18} />
-                                Create a playlist
+                                Create your first playlist
                               </button>
                             </div>
                           )}
@@ -2274,9 +2275,15 @@ export default function App() {
                           <Monitor size={38} strokeWidth={1.4} />
                           <h2>Ready for your first screen.</h2>
                           {adminControls ? (
-                            <button onClick={() => setPairOpen(true)}>
+                            <button
+                              className="primary"
+                              onClick={() => {
+                                setScreenPlatform('');
+                                setAddScreenOpen(true);
+                              }}
+                            >
                               <Plus size={18} />
-                              Pair a screen
+                              Add your first screen
                             </button>
                           ) : (
                             <p>
@@ -2319,10 +2326,6 @@ export default function App() {
                 </>
               )}
             </div>
-            <footer className="workspace-footer">
-              <span>YOUR CONTENT. YOUR SCREENS.</span>
-              <span>OpenFrame / Community edition</span>
-            </footer>
           </main>
           {editing?.readOnly && (
             <Modal
@@ -2515,7 +2518,7 @@ export default function App() {
                     aria-label="Managing group"
                     defaultValue={focusedHome?.groupId || ''}
                   >
-                    <option value="">Personal playlist</option>
+                    <option value="">Personal (only you)</option>
                     {orderedTree(groups)
                       .filter(
                         ({ item }) =>
@@ -2954,10 +2957,12 @@ function DeviceRow({
             </div>
           )}
           {nameError && <p className="inline-error">{nameError}</p>}
-          <span>
+          <span
+            title={device.lastSeen ? formatCentral(device.lastSeen) : undefined}
+          >
             {device.lastSeen
-              ? `Last heartbeat: ${formatCentral(device.lastSeen)}`
-              : 'Last heartbeat: not yet received'}
+              ? `Last seen ${formatAgo(device.lastSeen)}`
+              : 'Never connected'}
           </span>
         </div>
         <span
@@ -3110,7 +3115,7 @@ function DeviceRow({
                 <Power size={18} />
               </IconButton>
               {canManage && (
-                <IconButton label="Revoke device" onClick={onDelete}>
+                <IconButton label="Revoke screen" onClick={onDelete}>
                   <Trash2 size={18} />
                 </IconButton>
               )}
@@ -3472,6 +3477,7 @@ function Editor({
       layer.width = Math.max(1, layer.width);
       layer.height = Math.max(1, layer.height);
     }
+    placeClear(layer, slide.layers);
     change({ ...slide, layers: [...slide.layers, layer] });
     setSelected(layer.id);
     showProperties();
@@ -5572,7 +5578,7 @@ function PlaylistEditor({
                   setP({ ...p, managingGroupId: event.target.value || null })
                 }
               >
-                <option value="">Personal playlist</option>
+                <option value="">Personal (only you)</option>
                 {orderedTree(groups)
                   .filter(
                     ({ item }) =>

@@ -376,6 +376,15 @@ export function Accounts({
                 Add user
               </button>
             </form>
+            {!users.length && (
+              <div className="account-empty">
+                <strong>No other people yet</strong>
+                <p className="muted">
+                  Add a user above to give someone their own sign-in. The
+                  built-in administrator account is not listed here.
+                </p>
+              </div>
+            )}
             <div className="account-list">
               {users.map((item) => (
                 <div className="account-row" key={item.id}>
