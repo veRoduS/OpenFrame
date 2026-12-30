@@ -220,7 +220,16 @@ Network sync already retries every 15 seconds while visible and retains the last
 complete cache offline. Process crashes are not automatically relaunched; reopen
 from Home. Android also stops apps that use the WebView when Android System
 WebView updates, so unattended screens should use OpenFrame as the default Home
-app where the firmware allows it, or schedule WebView updates outside opening hours. **Exit player**, after PIN verification, disables kiosk startup and the
+app where the firmware allows it, or schedule WebView updates outside opening hours.
+
+On Android 11 and newer, a player that restarts after an unexpected stop reports
+the cause to the server for one hour, shown as the screen's error, for example
+"Player restarted. Last stop 2026-12-30 03:12 UTC: Android System WebView or
+another dependency was updated or stopped." Reported causes are crashes (with the
+exception class and first OpenFrame code location, never its message), not
+responding, low memory, a WebView or dependency update, and system kills. App
+updates, force-stops and menu exits are not reported. Android 9 and 10 report only
+Java crashes. **Exit player**, after PIN verification, disables kiosk startup and the
 Home candidate and returns to the system launcher without deleting player data.
 
 ### Onn Google TV physical acceptance (required before release)

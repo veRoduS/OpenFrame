@@ -7,6 +7,7 @@ remains in that file.
 ## [0.15.11] - 2026-12-30
 
 - Recover Android TV playback without kiosk mode, retry failed startups, reload a frozen page, and reduce main-thread and flash-storage load
+- Report why the previous Android player process ended (crash, not responding, low memory or WebView update) to the server for an hour after restart
 
 ## [0.15.10] - 2026-11-04
 

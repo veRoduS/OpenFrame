@@ -86,6 +86,7 @@ public final class PlayerActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        ExitReasons.installCrashRecorder(this);
         kiosk = new KioskPreferences(this);
         homeSelectionPending = saved != null && saved.getBoolean("homeSelectionPending");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -220,6 +221,9 @@ public final class PlayerActivity extends Activity {
         worker.execute(() -> {
             try {
                 PlayerAgent current = new PlayerAgent(new File(getFilesDir(), "players"), server, name, BuildConfig.VERSION_NAME, siteNumber);
+                // Report why the previous process ended (crash, WebView update, low memory) for the first hour.
+                ExitReasons.capture(getApplicationContext());
+                current.setNotice(ExitReasons::currentNote);
                 runOnUiThread(() -> {
                     if (!isDestroyed() && request == generation) openPlayer(current);
                 });

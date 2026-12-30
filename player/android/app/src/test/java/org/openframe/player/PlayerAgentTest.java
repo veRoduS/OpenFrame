@@ -413,6 +413,16 @@ public class PlayerAgentTest {
         assertEquals(snapshot.json, player.snapshot());
     }
 
+    @Test public void noticeIsSentOnlyWhileThereIsNoSyncError() throws Exception {
+        PlayerAgent player = agent();
+        player.setNotice(() -> "Player restarted. Last stop: the app crashed.");
+        player.tick();
+        assertEquals("Player restarted. Last stop: the app crashed.", lastRequest.getString("error"));
+        player.setNotice(() -> null);
+        player.tick();
+        assertTrue(lastRequest.isNull("error"));
+    }
+
     @Test public void playbackReportTimestampAdvancesOnlyForValidReports() throws Exception {
         PlayerAgent player = agent();
         assertEquals(0, player.lastPlaybackReport());

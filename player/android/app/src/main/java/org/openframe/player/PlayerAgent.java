@@ -44,6 +44,9 @@ final class PlayerAgent {
     private final String siteNumber;
     private volatile String assignedStoreNumber = "";
     String assignedStoreNumber() { return assignedStoreNumber; }
+    /** Fixed diagnostic text sent while there is no current sync error, such as why the last process ended. */
+    private volatile java.util.function.Supplier<String> notice = () -> null;
+    void setNotice(java.util.function.Supplier<String> value) { notice = value == null ? () -> null : value; }
     private boolean connected;
     private long lastContact;
 
@@ -165,7 +168,7 @@ final class PlayerAgent {
                 .put("revision", oldManifest == null ? JSONObject.NULL : oldManifest.opt("revision"))
                 .put("siteAck", state.optLong("siteRevision"))
                 .put("version", version).put("uptime", (System.nanoTime() - started) / 1e9)
-                .put("error", error == null ? JSONObject.NULL : error)
+                .put("error", error != null ? error : notice.get() != null ? notice.get() : JSONObject.NULL)
                 .put("commandAck", state.opt("commandAck"))
                 .put("playback", report == null ? JSONObject.NULL : report));
         long nextSiteRevision = response.has("siteRevision") ? response.getLong("siteRevision") : 0;
