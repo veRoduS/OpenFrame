@@ -1,6 +1,6 @@
 # Users and groups
 
-Admins open **Users & Groups** in the sidebar. This page is visible only to admins. The built-in `admin` account is hidden from user and group listings; it remains available for sign-in and recovery. Named admin accounts remain visible. Each person signs in with their own username and password. Regular users have a separate **My password** page.
+Admins open **Users & Groups** in the sidebar. This page is visible only to admins. The built-in `admin` account is hidden from user and group listings; it remains available for sign-in and recovery. Named admin accounts remain visible. Each person signs in with their own username and password. Everyone changes their own password under **My account**: select your name at the bottom of the sidebar.
 
 Select **Log in** on the public homepage, or bookmark `/dashboard` for the management workspace. Existing `/app` links still work. A valid session opens the workspace directly without asking for a password again.
 
@@ -12,7 +12,7 @@ Sessions survive normal browser restarts and server restarts/upgrades that retai
 
 ## First sign-in
 
-Each fresh installation automatically creates `admin` with its own cryptographically random, 32-character password before the server accepts connections. For Docker, read it with `docker compose logs openframe`; for a local server, read the startup terminal output. Sign in and change it under **My password**. No account database or reusable password is bundled with the source or container image.
+Each fresh installation automatically creates `admin` with its own cryptographically random, 32-character password before the server accepts connections. For Docker, read it with `docker compose logs openframe`; for a local server, read the startup terminal output. Sign in and change it under **My account** (select your name at the bottom of the sidebar). No account database or reusable password is bundled with the source or container image.
 
 The password is printed only at creation; only its salted hash is saved to SQLite. Protect startup logs, which may retain that initial password. Restarts and upgrades never regenerate existing credentials or add an extra seeded account. A genuinely empty data volume creates a new independent installation; copying an existing volume copies its accounts. If the initial log is lost, use the local recovery command below with an unused username.
 
@@ -20,11 +20,11 @@ The password is printed only at creation; only its salted hash is saved to SQLit
 
 1. As an admin, select **Users**, enter the person's name and a unique username, then select **Add user**.
 2. The pop-up displays the username and a cryptographically random 12-character password. Copy and share these credentials privately; the password is shown once and only its salted hash is stored.
-3. The user can sign in immediately and change their password on **My password**. No email service is required.
+3. The user can sign in immediately and change their password under **My account**. No email service is required.
 
 Use **Password invitation** to issue a replacement or reset link. Issuing it replaces earlier invitations; accepting it changes the password and signs out existing sessions. **Disable** immediately blocks a user's sessions and invitations. A group's last active admin must be replaced before being disabled.
 
-Admins can change their password under **Users & Groups > My password**; regular users use **My password** in the sidebar. Both require the current password. Other sessions are signed out. Passwords are stored as salted scrypt hashes; invitation and session tokens are stored as hashes. There is no MFA or automated email recovery.
+Everyone changes their password under **My account**, opened by selecting their name at the bottom of the sidebar. Both require the current password. Other sessions are signed out. Passwords are stored as salted scrypt hashes; invitation and session tokens are stored as hashes. There is no MFA or automated email recovery.
 
 Admins can **Disable** an account temporarily or select **Delete** to remove it permanently after confirmation. Deletion signs out its sessions, removes invitations, direct memberships and user grants, and revokes feed and application API keys created by that user. Content and publications are preserved; personal ownership transfers to the admin performing deletion. The built-in admin and your current account cannot be deleted. Assign another active direct group admin before deleting a group’s only administrator.
 
@@ -50,7 +50,7 @@ Removing a membership or grant removes only that source of access. Ownership, ma
 
 ## Screen assignments and sharing
 
-On a slide, hover or focus **Tags** or **Access** for a preview of up to five entries and a remaining count; click **Tags** to edit tags or **Access** to manage sharing. View-only slides allow tag inspection. On playlists, screens, and media, select **Manage access** to open access settings. Media has a labeled access footer; playlists and screens have a button beside their other controls. Use the separate **Groups** and **Users** dropdowns; only admins can assign individual users. Access summaries identify current group grants and directly assigned users who do not already inherit access through a granted group. Outside the Slides hover preview, at most two access tags appear, with a **+N more** control opening the full access dialog; compact Media cards show one tag. When both groups and direct users are present, the standard summary includes one of each. The dialog keeps its separate grant dropdowns above a scrollable list of existing Groups and Users, with full group paths and named removal controls. Admin access is automatic and does not require a grant. For individual user access to content, click a user under **Users & Groups > Users**. Users & Groups contains Groups, Users, and My password; the Sharing & assignments tab is removed.
+On a slide, hover or focus **Tags** or **Access** for a preview of up to five entries and a remaining count; click **Tags** to edit tags or **Access** to manage sharing. View-only slides allow tag inspection. On playlists, screens, and media, select **Manage access** to open access settings. Media has a labeled access footer; playlists and screens have a button beside their other controls. Use the separate **Groups** and **Users** dropdowns; only admins can assign individual users. Access summaries identify current group grants and directly assigned users who do not already inherit access through a granted group. Outside the Slides hover preview, at most two access tags appear, with a **+N more** control opening the full access dialog; compact Media cards show one tag. When both groups and direct users are present, the standard summary includes one of each. The dialog keeps its separate grant dropdowns above a scrollable list of existing Groups and Users, with full group paths and named removal controls. Admin access is automatic and does not require a grant. For individual user access to content, click a user under **Users & Groups > Users**. Users & Groups contains Groups and Users. Select **New user** or **New group** to add one in a dialog.
 
 - Admins can assign screens and other resources to individual users or groups.
 - Personal owners and direct managing-group members can share with groups they belong to. Only global admins assign individual users.
@@ -98,7 +98,7 @@ Admins other than the built-in `admin` account can optionally choose a [home sto
 
 ## Multiple stores per user
 
-A store's access is its **access group** (set under Settings → Data feeds → Sites). To let someone work in several stores, open their entry under **Users**, choose the **Stores** tab and tick each store. This adds or removes their direct membership in that store's access group, exactly like the **Groups** tab, and changing it never alters their other groups or content grants. Admins already see every store and use [Home mode](home-workspace.md) instead.
+A store's access is its **access group** (set under Settings → Sites). To let someone work in several stores, open their entry under **Users**, choose the **Stores** tab and tick each store. This adds or removes their direct membership in that store's access group, exactly like the **Groups** tab, and changing it never alters their other groups or content grants. Admins already see every store and use [Home mode](home-workspace.md) instead.
 
 A regular user assigned to two or more stores sees a **Store** selector at the bottom left of the sidebar, where admins see the Home/Admin switch. **All my stores** shows everything they can access; choosing one store focuses slides, playlists, screens and data feeds on it (plus shared ancestor templates), and new slides/playlists are managed by that store's group. The choice is remembered per user in the current browser. Under the selector, **Make this my home store** saves the chosen store as their home, so they start there every time they sign in on any device; with **All my stores** selected the same button clears it. Users with one store or none see no selector and no change.
 
@@ -110,13 +110,13 @@ When someone can see a slide, playlist, screen or media item but cannot change i
 
 ## Slide, playlist and screen history
 
-Signed-in admins see a **History** button in the header of **Slides**, **Playlists** and **Screens**, and a history icon on each slide, playlist and screen. The header button covers every item of that type; an item's icon scopes it to that item. Entries show who did it and when, newest first, in US Central time (for example "Dec 3, 2026, 11:24 AM CST"), regardless of the viewer's device settings.
+Signed-in admins see a **History** button in the header of **Slides**, **Playlists** and **Screens**, and a history icon on each slide, playlist and screen. The header button covers every item of that type; an item's icon scopes it to that item. Entries show who did it and when, newest first, in US Central time (for example "Dec 3, 2026, 11:24 AM CST"), regardless of the viewer's device settings. Publish times, screen heartbeats, API key dates and the Settings audit log use the same zone and format.
 
 - **Slides:** created, edited, deleted, shared, made public, and added to or removed from a playlist.
 - **Playlists:** created, renamed, deleted, published, shared, and which slides were added or removed (or reordered).
 - **Screens:** enrolled, renamed, approved, moved to a store, playlist changed, blanked, refresh/restart queued, shared and removed.
 
-Rapid consecutive edits by one person (such as autosaves) within ten minutes are merged into one line. History starts when this version is installed and is read from the existing audit log, so full detail, and **Restore**, remain under Settings → Audit & history (which still lists raw UTC times). Non-admin users cannot see it. API: `GET /api/audit/history?kind=slide|playlist|device&id=&before=` (admin only); `GET /api/audit/slides` remains for compatibility.
+Rapid consecutive edits by one person (such as autosaves) within ten minutes are merged into one line. History starts when this version is installed and is read from the existing audit log, so full detail, and **Restore**, remain under Settings → Audit & history (the full UTC time is on hover). Non-admin users cannot see it. API: `GET /api/audit/history?kind=slide|playlist|device&id=&before=` (admin only); `GET /api/audit/slides` remains for compatibility.
 
 ## Public slides
 

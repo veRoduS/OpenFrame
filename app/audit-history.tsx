@@ -1,4 +1,9 @@
 import { useEffect, useState } from 'react';
+import {
+  centralInputToIso,
+  formatCentral,
+  isoToCentralInput,
+} from './central-time';
 import { api } from './types';
 import {
   Dialog,
@@ -20,6 +25,25 @@ type Entry = {
   canRestore: boolean;
 };
 type Page = { entries: Entry[]; nextCursor: number | null };
+const kindLabels: Record<string, string> = {
+  slide: 'Slide',
+  playlist: 'Playlist',
+  asset: 'Media',
+  device: 'Screen',
+  'data-feed': 'Data feed',
+  site: 'Site',
+  user: 'User',
+  group: 'Group',
+};
+function mergePeople(
+  current: { id: string; name: string }[],
+  next: { id: string; name: string }[],
+) {
+  const byId = new Map(current.map((person) => [person.id, person]));
+  for (const person of next)
+    if (person.id && !byId.has(person.id)) byId.set(person.id, person);
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 export function AuditHistory({ refresh }: { refresh: () => Promise<void> }) {
   const [filters, setFilters] = useState({
     search: '',
@@ -43,6 +67,51 @@ export function AuditHistory({ refresh }: { refresh: () => Promise<void> }) {
     }[];
   } | null>(null);
   const [revision, setRevision] = useState(0);
+  // Pickers list everyone and every action seen so far, plus known accounts.
+  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
+  const [seenActions, setSeenActions] = useState<string[]>([]);
+  const [seenKinds, setSeenKinds] = useState<string[]>([]);
+  useEffect(() => {
+    api<{ id: string; username: string; name?: string }[]>('/api/users')
+      .then((users) =>
+        setPeople((current) =>
+          mergePeople(
+            current,
+            users.map((user) => ({
+              id: user.id,
+              name:
+                user.name && user.name !== user.username
+                  ? `${user.name} (${user.username})`
+                  : user.username,
+            })),
+          ),
+        ),
+      )
+      .catch(() => {
+        /* The picker still lists people seen in history. */
+      });
+  }, []);
+  useEffect(() => {
+    setPeople((current) =>
+      mergePeople(
+        current,
+        page.entries.map((entry) => ({
+          id: entry.actorId,
+          name: entry.actorName,
+        })),
+      ),
+    );
+    setSeenActions((current) =>
+      [...new Set([...current, ...page.entries.map((e) => e.action)])].sort(),
+    );
+    setSeenKinds((current) => [
+      ...new Set([...current, ...page.entries.map((e) => e.resourceKind)]),
+    ]);
+  }, [page.entries]);
+  const kinds = [...new Set([...Object.keys(kindLabels), ...seenKinds])];
+  const actions = [
+    ...new Set([...seenActions, ...(filters.action ? [filters.action] : [])]),
+  ];
   const query = new URLSearchParams(
     Object.entries(filters).filter(([, v]) => v),
   ).toString();
@@ -81,34 +150,78 @@ export function AuditHistory({ refresh }: { refresh: () => Promise<void> }) {
         audit-only.
       </p>
       <div className="audit-filters">
+        <label>
+          Search
+          <input
+            type="search"
+            aria-label="Search name or ID"
+            placeholder="Name or ID"
+            value={filters.search}
+            onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+          />
+        </label>
+        <label>
+          Person
+          <select
+            aria-label="Person"
+            value={filters.actorId}
+            onChange={(e) =>
+              setFilters({ ...filters, actorId: e.target.value })
+            }
+          >
+            <option value="">Everyone</option>
+            {people.map((person) => (
+              <option key={person.id} value={person.id}>
+                {person.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Resource type
+          <select
+            aria-label="Resource type"
+            value={filters.kind}
+            onChange={(e) => setFilters({ ...filters, kind: e.target.value })}
+          >
+            <option value="">All types</option>
+            {kinds.map((kind) => (
+              <option key={kind} value={kind}>
+                {kindLabels[kind] || kind}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Action
+          <select
+            aria-label="Action"
+            value={filters.action}
+            onChange={(e) => setFilters({ ...filters, action: e.target.value })}
+          >
+            <option value="">All actions</option>
+            {actions.map((action) => (
+              <option key={action} value={action}>
+                {action}
+              </option>
+            ))}
+          </select>
+        </label>
         {(
           [
-            ['search', 'Search name or ID'],
-            ['actorId', 'Actor ID'],
-            ['kind', 'Resource type'],
-            ['action', 'Action / route'],
-            ['from', 'From (UTC)'],
-            ['to', 'To (UTC)'],
+            ['from', 'From (Central)'],
+            ['to', 'To (Central)'],
           ] as const
         ).map(([key, label]) => (
           <label key={key}>
             {label}
             <input
-              type={key === 'from' || key === 'to' ? 'datetime-local' : 'text'}
-              value={
-                key === 'from' || key === 'to'
-                  ? filters[key].slice(0, 16)
-                  : filters[key]
-              }
-              placeholder={key === 'kind' ? 'slide, playlist, asset…' : ''}
+              type="datetime-local"
+              value={filters[key] ? isoToCentralInput(filters[key]) : ''}
               onChange={(e) =>
                 setFilters({
                   ...filters,
-                  [key]: e.target.value
-                    ? key === 'from' || key === 'to'
-                      ? `${e.target.value}${key === 'to' ? ':59.999Z' : ':00.000Z'}`
-                      : e.target.value
-                    : '',
+                  [key]: centralInputToIso(e.target.value, key === 'to'),
                 })
               }
             />
@@ -137,11 +250,11 @@ export function AuditHistory({ refresh }: { refresh: () => Promise<void> }) {
           {error}
         </p>
       )}
-      <div style={{ overflowX: 'auto' }}>
-        <table>
+      <div className="audit-table-wrap">
+        <table className="audit-table">
           <thead>
             <tr>
-              <th>Time (UTC)</th>
+              <th>Time</th>
               <th>Who</th>
               <th>Item</th>
               <th>Change</th>
@@ -151,10 +264,14 @@ export function AuditHistory({ refresh }: { refresh: () => Promise<void> }) {
           <tbody>
             {page.entries.map((entry) => (
               <tr key={entry.sequence}>
-                <td>{entry.createdAt}</td>
+                <td title={entry.createdAt}>
+                  {formatCentral(entry.createdAt)}
+                </td>
                 <td>
                   <button
-                    title={entry.actorId}
+                    type="button"
+                    className="link-button"
+                    title={`Show only changes by ${entry.actorName}`}
                     onClick={() =>
                       setFilters({ ...filters, actorId: entry.actorId })
                     }

@@ -172,10 +172,9 @@ try {
   assert.equal(saved.layers[1].data.feedId, null);
   assert.equal(saved.layers[2].data.feedId, manual.id);
   await preview.clock.fastForward(16000);
-  await visible
-    .getByText('Waiting for data', { exact: true })
-    .first()
-    .waitFor();
+  // The manual widget already shows "Waiting for data", so wait for both
+  // disconnected widgets rather than the first match.
+  await visible.getByText('Waiting for data', { exact: true }).nth(2).waitFor();
   assert.equal(await visible.getByText('75', { exact: true }).count(), 0);
   await page
     .locator('.data-feed-open')
@@ -204,9 +203,7 @@ try {
       .getByLabel('Data feed', { exact: true })
       .selectOption({ label: 'Replacement metrics · production' });
   }
-  await page
-    .getByRole('button', { name: 'Save and update screens', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Save slide', exact: true }).click();
   await page.getByText('All changes saved', { exact: true }).waitFor();
   saved = (await api('/api/library')).slides.find((s) => s.id === slide.id);
   for (let i = 0; i < 2; i++) {

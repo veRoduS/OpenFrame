@@ -1,4 +1,6 @@
 import { siteContentIds } from './site-content.mjs';
+import { formatAgo, formatCentral } from './central-time';
+import { Toaster, completedLabel, toast } from './toast';
 import { BulkSlideAccessDialog } from './bulk-slide-access';
 import { AuditHistory } from './audit-history';
 import { HistoryDialog, type HistoryKind } from './history-dialog';
@@ -10,14 +12,22 @@ import { SiteTransfer } from './site-transfer';
 import { useSiteFilter, clearSiteFilters } from './hooks/use-site-filter';
 import { ANDROID_GITHUB_APK } from '../server/android-release-config.mjs';
 import { IconButton } from './components/ui/icon-button';
-import { SlideMetadata, SlideTagsDialog } from './slide-metadata';
+import { SlideTagsDialog } from './slide-metadata';
+import { ItemMenu } from './components/ui/item-menu';
+import { InsertMenu } from './components/ui/insert-menu';
+import { Skeleton } from './components/ui/skeleton';
+import { ScheduleCalendar } from './schedule-calendar';
+import { HomeOverview } from './home-overview';
+import { SiteSettings } from './site-settings';
+import { GlobalSearch } from './global-search';
+import { slideTemplates, type SlideTemplate } from './slide-templates';
+import { ItemMeta, usageLabel } from './item-meta';
 import { useMediaUploads, type MediaUploadBatch } from './media-uploads';
 import { DataFeeds, DataWidgetOptions, dataModes } from './data-feeds';
 import { dataCardSettings } from './data-card-options';
 import { Checkbox } from './components/ui/checkbox';
 import {
   LibraryOrganizationToolbar,
-  OrganizationTags,
   matchesOrganization,
   startLibraryDrag,
   type OrganizationFilter,
@@ -47,11 +57,7 @@ import {
   maximumPasswordLength,
 } from '../server/password-policy.mjs';
 import { Accounts, PasswordSettings, type Auth, type User } from './accounts';
-import {
-  ManageAccessButton,
-  ResourceAccessDialog,
-  type SharedResource,
-} from './resource-access';
+import { ResourceAccessDialog, type SharedResource } from './resource-access';
 import { DeviceRecovery } from './device-recovery';
 import './screens.css';
 import { WeatherOptions } from './weather-options';
@@ -71,10 +77,16 @@ import {
   Play,
   Save,
   Pencil,
+  ArrowLeftRight,
   Trash2,
   Copy,
   GitFork,
   Type,
+  LayoutGrid,
+  Ellipsis,
+  Store,
+  Search,
+  GripVertical,
   ImagePlus,
   Clock,
   Timer,
@@ -105,8 +117,11 @@ import {
   Layers,
   SkipForward,
   History,
+  Globe,
+  Tags,
   X,
   Archive,
+  House,
 } from 'lucide-react';
 import {
   Dialog,
@@ -142,6 +157,7 @@ import {
 import {
   api,
   newLayer,
+  placeClear,
   playlistDuration,
   type Asset,
   type Device,
@@ -178,6 +194,7 @@ function Modal({
   children,
   wide,
   footer,
+  className = '',
   destructive = false,
 }: {
   title: string;
@@ -187,6 +204,7 @@ function Modal({
   children: ReactNode;
   wide?: boolean;
   footer?: ReactNode;
+  className?: string;
   destructive?: boolean;
 }) {
   if (destructive)
@@ -213,7 +231,9 @@ function Modal({
         if (!v) onClose();
       }}
     >
-      <DialogContent className={`of-modal modal-frame ${wide ? 'wide' : ''}`}>
+      <DialogContent
+        className={`of-modal modal-frame ${wide ? 'wide' : ''} ${className}`}
+      >
         <div className="modal-header">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className={description ? undefined : 'sr-only'}>
@@ -235,13 +255,14 @@ const emptyLibrary: Library = {
   devices: [],
 };
 const viewInfo = {
+  home: { title: 'Home', icon: House },
   slides: { title: 'Slides', icon: LayoutTemplate },
   playlists: { title: 'Playlists', icon: ListVideo },
   devices: { title: 'Screens', icon: Monitor },
   media: { title: 'Media', icon: Images },
   stale: { title: 'Stale content', icon: Archive },
   accounts: { title: 'Users & Groups', icon: Users },
-  password: { title: 'My password', icon: KeyRound },
+  password: { title: 'My account', icon: KeyRound },
   settings: { title: 'Settings', icon: Settings },
 };
 type View = keyof typeof viewInfo;
@@ -353,6 +374,18 @@ export default function App() {
   const [fonts, setFonts] = useState<CustomFont[]>([]);
   const loadedFontUrls = useRef(new Map<string, string>());
   const [view, setView] = useState<View>(workspaceView);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [mediaKey, setMediaKey] = useState(0);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setSearchOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const [libraryState, setLibraryState] = useState<
     'loading' | 'ready' | 'failed'
   >('loading');
@@ -386,6 +419,23 @@ export default function App() {
       return 'name';
     },
   );
+  const [screenGrouping, setScreenGrouping] = useState(() => {
+    try {
+      return localStorage.getItem('openframe.screens.group') === 'site';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'openframe.screens.group',
+        screenGrouping ? 'site' : 'none',
+      );
+    } catch {
+      /* Storage is optional. */
+    }
+  }, [screenGrouping]);
   const [screenLayout, setScreenLayout] = useState<'list' | 'grid'>(() => {
     try {
       return localStorage.getItem('openframe.screens.layout') === 'grid'
@@ -403,6 +453,7 @@ export default function App() {
     }
   }, [screenLayout]);
   const [taggedSlide, setTaggedSlide] = useState<Slide | null>(null);
+  const [taggedPlaylist, setTaggedPlaylist] = useState<Playlist | null>(null);
   const [historyView, setHistoryView] = useState<{
     kind: HistoryKind;
     item: { id: string; name: string } | null;
@@ -470,7 +521,7 @@ export default function App() {
         : current[kind].filter((value) => value !== id),
     }));
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const setNotice = (message: string) => toast(message);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Slide | null>(null);
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
@@ -712,16 +763,19 @@ export default function App() {
     );
     return () => clearInterval(t);
   }, [auth, view]);
-  useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => setNotice(''), 4500);
-    return () => clearTimeout(t);
-  }, [notice]);
   const {
     uploadBatch: upload,
     uploading,
     uploadNotice,
   } = useMediaUploads(auth?.authenticated ? auth.user?.id : null, refresh);
+  function createFromTemplate(template: SlideTemplate) {
+    setEditing({
+      id: '',
+      updatedAt: new Date().toISOString(),
+      ...(focusedHome ? { managingGroupId: focusedHome.groupId } : {}),
+      ...template.build(),
+    } as Slide);
+  }
   async function createSlide() {
     const slide: Slide = {
       id: '',
@@ -853,101 +907,124 @@ export default function App() {
           (Date.parse(b.updatedAt || '') || 0)) *
         (playlistSort === 'newest' ? -1 : 1),
   );
-  const visibleDevices = library.devices
-    .filter(
-      (item) =>
-        !screenSite ||
-        (screenSite === 'unassigned'
-          ? !item.siteId
-          : (item.siteId ||
-              (library.sites || []).find(
-                (site) => site.siteNumber === item.requestedSiteNumber,
-              )?.id) === screenSite),
+  const siteDevices = library.devices.filter(
+    (item) =>
+      !screenSite ||
+      (screenSite === 'unassigned'
+        ? !item.siteId
+        : (item.siteId ||
+            (library.sites || []).find(
+              (site) => site.siteNumber === item.requestedSiteNumber,
+            )?.id) === screenSite),
+  );
+  // Counts ignore the status filter so each card keeps its number while
+  // another status is selected.
+  const screenCounts: Record<string, number> = {
+    online: 0,
+    offline: 0,
+    pending: 0,
+  };
+  for (const item of siteDevices)
+    if (
+      matchesLibraryFilter(
+        item,
+        { ...filters.devices, status: '' },
+        groups,
+        screenStatus(item),
+      )
     )
+      screenCounts[screenStatus(item)] =
+        (screenCounts[screenStatus(item)] || 0) + 1;
+  // Screens waiting for approval come first: they need someone to act.
+  const visibleDevices = siteDevices
     .filter((item) =>
       matchesLibraryFilter(item, filters.devices, groups, screenStatus(item)),
     )
     .sort(
       (a, b) =>
+        Number(!!a.approved) - Number(!!b.approved) ||
         a.name.localeCompare(b.name, undefined, {
           numeric: true,
           sensitivity: 'base',
-        }) || a.id.localeCompare(b.id),
+        }) ||
+        a.id.localeCompare(b.id),
     );
   const filterBar = (
     key: 'slides' | 'playlists' | 'devices',
     shown: number,
     statuses: { value: string; label: string }[],
     tools?: ReactNode,
-  ) => (
-    <LibraryFilters
-      filter={filters[key]}
-      onChange={(filter) =>
-        setFilters((current) => ({ ...current, [key]: filter }))
-      }
-      additionalActive={
-        key !== 'devices'
-          ? Number(!!organizationFilters[key].tag) +
-            Number(organizationFilters[key].folder !== 'all')
-          : 0
-      }
-      onReset={() => {
-        if (key !== 'devices')
-          setOrganizationFilters((current) => ({
-            ...current,
-            [key]: { ...current[key], tag: '', folder: 'all' },
-          }));
-      }}
-      groups={groups}
-      sites={library.sites || []}
-      siteValue={
-        key === 'slides'
-          ? slidesSite
-          : key === 'playlists'
-            ? playlistsSite
-            : screenSite
-      }
-      onSiteChange={
-        key === 'slides'
-          ? setSlidesSite
-          : key === 'playlists'
-            ? setPlaylistsSite
-            : setScreenSite
-      }
-      statuses={statuses}
-      shown={shown}
-      total={library[key]?.length || 0}
-      noun={viewInfo[key].title}
-      additionalFilters={
-        key !== 'devices' ? (
-          <label>
-            Tags
-            <select
-              aria-label={`Filter ${key} by tag`}
-              value={organizationFilters[key].tag}
-              onChange={(e) =>
-                setOrganizationFilters((current) => ({
-                  ...current,
-                  [key]: { ...current[key], tag: e.target.value },
-                }))
-              }
-            >
-              <option value="">All tags</option>
-              {[...new Set(library[key].flatMap((item) => item.tags || []))]
-                .sort()
-                .map((tag) => (
-                  <option key={tag} value={tag}>
-                    {tag}
-                  </option>
-                ))}
-            </select>
-          </label>
-        ) : undefined
-      }
-    >
-      {tools}
-    </LibraryFilters>
-  );
+  ) =>
+    // An empty library has nothing to filter, so the empty state stands alone.
+    !library[key].length ? null : (
+      <LibraryFilters
+        filter={filters[key]}
+        onChange={(filter) =>
+          setFilters((current) => ({ ...current, [key]: filter }))
+        }
+        additionalActive={
+          key !== 'devices'
+            ? Number(!!organizationFilters[key].tag) +
+              Number(organizationFilters[key].folder !== 'all')
+            : 0
+        }
+        onReset={() => {
+          if (key !== 'devices')
+            setOrganizationFilters((current) => ({
+              ...current,
+              [key]: { ...current[key], tag: '', folder: 'all' },
+            }));
+        }}
+        groups={groups}
+        sites={library.sites || []}
+        siteValue={
+          key === 'slides'
+            ? slidesSite
+            : key === 'playlists'
+              ? playlistsSite
+              : screenSite
+        }
+        onSiteChange={
+          key === 'slides'
+            ? setSlidesSite
+            : key === 'playlists'
+              ? setPlaylistsSite
+              : setScreenSite
+        }
+        statuses={statuses}
+        shown={shown}
+        total={library[key]?.length || 0}
+        noun={viewInfo[key].title}
+        additionalFilters={
+          key !== 'devices' ? (
+            <label>
+              Tags
+              <select
+                aria-label={`Filter ${key} by tag`}
+                value={organizationFilters[key].tag}
+                onChange={(e) =>
+                  setOrganizationFilters((current) => ({
+                    ...current,
+                    [key]: { ...current[key], tag: e.target.value },
+                  }))
+                }
+              >
+                <option value="">All tags</option>
+                {[...new Set(library[key].flatMap((item) => item.tags || []))]
+                  .sort()
+                  .map((tag) => (
+                    <option key={tag} value={tag}>
+                      {tag}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ) : undefined
+        }
+      >
+        {tools}
+      </LibraryFilters>
+    );
   const organizationBar = (
     kind: 'slides' | 'playlists',
     children: ReactNode,
@@ -968,6 +1045,38 @@ export default function App() {
         setOrganizationFilters((current) => ({ ...current, [kind]: filter }))
       }
       onBulkAccess={kind === 'slides' ? setBulkAccessIds : undefined}
+      visibleIds={(kind === 'slides' ? visibleSlides : sortedPlaylists).map(
+        (item) => item.id,
+      )}
+      onBulkDelete={(ids) => {
+        const noun =
+          kind === 'slides'
+            ? ids.length === 1
+              ? 'slide'
+              : 'slides'
+            : ids.length === 1
+              ? 'playlist'
+              : 'playlists';
+        setConfirm({
+          title: `Delete ${ids.length} ${noun}?`,
+          description:
+            kind === 'slides'
+              ? 'The selected slides will be permanently removed and taken out of every playlist that uses them.'
+              : 'The selected playlists will be permanently removed. A playlist that is still assigned to a screen cannot be deleted until that screen gets another playlist.',
+          dependencies:
+            kind === 'slides'
+              ? library.playlists.filter((p) =>
+                  p.items.some((item) => ids.includes(item.slideId)),
+                )
+              : undefined,
+          actionLabel: `Delete ${ids.length} ${noun}`,
+          action: async () => {
+            for (const id of ids) await api(`/api/${kind}/${id}`, 'DELETE');
+            setSelectedItems((current) => ({ ...current, [kind]: [] }));
+            await refresh();
+          },
+        });
+      }}
       selected={selectedItems[kind]}
       onSelect={(ids) =>
         setSelectedItems((current) => ({ ...current, [kind]: ids }))
@@ -984,6 +1093,117 @@ export default function App() {
       {children}
     </LibraryOrganizationToolbar>
   );
+  const renderDevice = (d: Device) => (
+    <DeviceRow
+      key={d.id}
+      device={d}
+      sites={library.sites || []}
+      onTransfer={() => setTransferDevice(d)}
+      onSiteAssign={(siteId) =>
+        run(async () => {
+          await api(`/api/devices/${d.id}/site`, 'POST', { siteId });
+          await refresh();
+        }, 'Site assigned. Waiting for the player to sync.')
+      }
+      canManage={adminControls}
+      onHistory={() =>
+        setHistoryView({
+          kind: 'device',
+          item: { id: d.id, name: d.name },
+        })
+      }
+      canApprove={!!d.canApprove}
+      playlists={library.playlists}
+      busy={busy}
+      onRename={async (name) => {
+        await api(`/api/devices/${d.id}`, 'PUT', {
+          name,
+          playlistId: d.playlistId,
+          blank: d.blank,
+          rotation: d.rotation,
+        });
+        await refresh();
+        setNotice('Screen renamed');
+      }}
+      onSave={(patch) =>
+        run(async () => {
+          await api(`/api/devices/${d.id}`, 'PUT', patch);
+          await refresh();
+        }, 'Screen settings saved. Waiting for the player to sync.')
+      }
+      onApprove={() => {
+        setPairCode(d.code);
+        setPairSiteId(
+          (library.sites || []).find(
+            (site) =>
+              site.siteNumber === d.requestedSiteNumber && !site.archivedAt,
+          )?.id || '',
+        );
+        setPairOpen(true);
+      }}
+      onManageAccess={() =>
+        setAccessResource({
+          kind: 'device',
+          id: d.id,
+          name: d.name,
+        })
+      }
+      onCommand={(type) => {
+        const action = async () => {
+          await api(`/api/devices/${d.id}/command`, 'POST', { type });
+          await refresh();
+        };
+        if (type === 'reboot')
+          setConfirm({
+            title: `Restart "${d.name}"?`,
+            description:
+              'Playback will be interrupted while the player restarts and reconnects. The command runs when the screen next connects.',
+            actionLabel: 'Restart screen',
+            action,
+          });
+        else run(action, 'Refresh queued');
+      }}
+      onDelete={() =>
+        setConfirm({
+          title: `Revoke "${d.name}"?`,
+          description:
+            'The screen loses server access and must be paired again. An offline player may continue showing its cached content until it reconnects.',
+          actionLabel: 'Revoke screen',
+          action: async () => {
+            await api(`/api/devices/${d.id}`, 'DELETE');
+            await refresh();
+          },
+        })
+      }
+    />
+  );
+  // Screens grouped by their site, unassigned last.
+  const screenGroups = (() => {
+    const groups = new Map<
+      string,
+      { key: string; label: string; devices: Device[]; offline: number }
+    >();
+    for (const d of visibleDevices) {
+      const site = (library.sites || []).find((item) => item.id === d.siteId);
+      const key = site?.id || 'unassigned';
+      const entry = groups.get(key) || {
+        key,
+        label: site ? `${site.siteNumber} · ${site.name}` : 'No site',
+        devices: [],
+        offline: 0,
+      };
+      entry.devices.push(d);
+      if (connectionState(d) === 'offline') entry.offline += 1;
+      groups.set(key, entry);
+    }
+    return [...groups.values()].sort((a, b) =>
+      a.key === 'unassigned'
+        ? 1
+        : b.key === 'unassigned'
+          ? -1
+          : a.label.localeCompare(b.label, undefined, { numeric: true }),
+    );
+  })();
   return (
     <TooltipProvider delay={300}>
       {!auth ? (
@@ -1032,7 +1252,9 @@ export default function App() {
                 setPlaylist(null);
                 setPreview(null);
                 setActivation(null);
-                history.replaceState(null, '', '/dashboard');
+                // Sign-in lands on Home, the overview of the network.
+                history.replaceState(null, '', '/dashboard/home');
+                setView('home');
                 setAuth(signedIn);
               });
             }}
@@ -1129,12 +1351,68 @@ export default function App() {
               </div>
             </SidebarHeader>
             <SidebarContent>
+              <button
+                type="button"
+                className="sidebar-search"
+                onClick={() => setSearchOpen(true)}
+              >
+                <Search size={16} aria-hidden="true" />
+                <span>Search</span>
+                <kbd aria-hidden="true">
+                  {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl '}K
+                </kbd>
+              </button>
+              <GlobalSearch
+                library={library}
+                open={searchOpen}
+                onOpenChange={setSearchOpen}
+                onChoose={(hit) => {
+                  if (hit.kind === 'slide') {
+                    const found = library.slides.find((s) => s.id === hit.id);
+                    if (found) setEditing(found);
+                  } else if (hit.kind === 'playlist') {
+                    const found = library.playlists.find(
+                      (p) => p.id === hit.id,
+                    );
+                    if (found) setPlaylist(found);
+                  } else if (hit.kind === 'screen') {
+                    setFilters((current) => ({
+                      ...current,
+                      devices: { ...clearLibraryFilter, query: hit.name },
+                    }));
+                    history.pushState(
+                      null,
+                      '',
+                      `/dashboard/screens?${new URLSearchParams({ q: hit.name })}`,
+                    );
+                    setView('devices');
+                  } else {
+                    try {
+                      sessionStorage.setItem(
+                        'openframe.media.route',
+                        `/dashboard/media?${new URLSearchParams({ q: hit.name })}`,
+                      );
+                    } catch {
+                      /* Storage is optional. */
+                    }
+                    history.pushState(
+                      null,
+                      '',
+                      `/dashboard/media?${new URLSearchParams({ q: hit.name })}`,
+                    );
+                    setView('media');
+                    // Remount so the library reads the new search.
+                    setMediaKey((value) => value + 1);
+                  }
+                }}
+              />
               <div className="nav-caption">WORKSPACE</div>
               <SidebarMenu>
                 {(Object.entries(viewInfo) as [View, typeof viewInfo.slides][])
                   .filter(([key]) =>
+                    // My account opens from your name at the bottom.
                     key === 'password'
-                      ? !adminControls
+                      ? false
                       : !['accounts', 'settings', 'stale'].includes(key) ||
                         adminControls,
                   )
@@ -1147,7 +1425,8 @@ export default function App() {
                         <item.icon size={18} />
                         <span>{item.title}</span>
                         <span className="nav-count">
-                          {key === 'accounts' ||
+                          {key === 'home' ||
+                          key === 'accounts' ||
                           key === 'settings' ||
                           key === 'stale' ||
                           key === 'password'
@@ -1163,7 +1442,13 @@ export default function App() {
             </SidebarContent>
             <SidebarFooter>
               <div className="nav-bottom">
-                <span>
+                <button
+                  type="button"
+                  className="account-button"
+                  aria-label={`My account: ${auth.user?.name || auth.user?.username}`}
+                  aria-current={view === 'password' ? 'page' : undefined}
+                  onClick={() => navigateView('password')}
+                >
                   <strong
                     className="logged-in-user"
                     title={auth.user?.username}
@@ -1171,9 +1456,9 @@ export default function App() {
                     {auth.user?.name || auth.user?.username}
                   </strong>
                   <span className="sidebar-version">
-                    OpenFrame <small>{version}</small>
+                    My account · OpenFrame <small>{version}</small>
                   </span>
-                </span>
+                </button>
                 <IconButton
                   label="Sign out"
                   onClick={() =>
@@ -1290,8 +1575,6 @@ export default function App() {
             <header className="topbar">
               <div className="breadcrumb">
                 <SidebarTrigger />
-                <span>Workspace</span>
-                <span>/</span>
                 <strong>{viewInfo[view].title}</strong>
               </div>
             </header>
@@ -1301,21 +1584,23 @@ export default function App() {
               >
                 <div>
                   <span className="eyebrow">
-                    {view === 'slides'
-                      ? 'CREATE & COMPOSE'
-                      : view === 'playlists'
-                        ? 'ORDER & PUBLISH'
-                        : view === 'devices'
-                          ? 'YOUR DISPLAY NETWORK'
-                          : view === 'accounts'
-                            ? 'PEOPLE & ACCESS'
-                            : view === 'settings'
-                              ? 'WORKSPACE CONFIGURATION'
-                              : view === 'stale'
-                                ? 'HOUSEKEEPING'
-                                : view === 'password'
-                                  ? 'MY ACCOUNT'
-                                  : 'MEDIA LIBRARY'}
+                    {view === 'home'
+                      ? 'OVERVIEW'
+                      : view === 'slides'
+                        ? 'CREATE & COMPOSE'
+                        : view === 'playlists'
+                          ? 'ORDER & PUBLISH'
+                          : view === 'devices'
+                            ? 'YOUR DISPLAY NETWORK'
+                            : view === 'accounts'
+                              ? 'PEOPLE & ACCESS'
+                              : view === 'settings'
+                                ? 'WORKSPACE CONFIGURATION'
+                                : view === 'stale'
+                                  ? 'HOUSEKEEPING'
+                                  : view === 'password'
+                                    ? 'MY ACCOUNT'
+                                    : 'MEDIA LIBRARY'}
                   </span>
                   <h1>{viewInfo[view].title}</h1>
                 </div>
@@ -1347,6 +1632,19 @@ export default function App() {
                       onImported={async () => {
                         await refresh();
                       }}
+                    />
+                  )}
+                  {view === 'slides' && (
+                    <InsertMenu
+                      label="Templates"
+                      icon={<LayoutTemplate size={18} />}
+                      disabled={busy}
+                      items={slideTemplates.map((template) => ({
+                        label: template.label,
+                        name: `New ${template.label.toLowerCase()} slide`,
+                        icon: <LayoutTemplate size={16} />,
+                        onSelect: () => createFromTemplate(template),
+                      }))}
                     />
                   )}
                   {view === 'slides' && (
@@ -1393,7 +1691,28 @@ export default function App() {
                   )}
                   {view === 'devices' && adminControls && (
                     <>
+                      <InsertMenu
+                        label="More"
+                        className="header-more"
+                        icon={<Ellipsis size={18} />}
+                        items={[
+                          {
+                            label: 'History',
+                            name: 'Screens history',
+                            icon: <History size={16} />,
+                            onSelect: () =>
+                              setHistoryView({ kind: 'device', item: null }),
+                          },
+                          {
+                            label: 'Screen setup',
+                            name: 'Open screen setup',
+                            icon: <FileCog size={16} />,
+                            onSelect: () => setSetupOpen(true),
+                          },
+                        ]}
+                      />
                       <button
+                        className="header-secondary"
                         onClick={() =>
                           setHistoryView({ kind: 'device', item: null })
                         }
@@ -1401,7 +1720,10 @@ export default function App() {
                         <History size={18} />
                         History
                       </button>
-                      <button onClick={() => setSetupOpen(true)}>
+                      <button
+                        className="header-secondary"
+                        onClick={() => setSetupOpen(true)}
+                      >
                         <FileCog size={18} />
                         Screen setup
                       </button>
@@ -1439,7 +1761,7 @@ export default function App() {
                           onClick={() => setPairOpen(true)}
                         >
                           <Plus size={18} />
-                          Pair a screen
+                          Add screen
                         </button>
                       )}
                     </>
@@ -1470,10 +1792,20 @@ export default function App() {
                   role={libraryState === 'failed' ? 'alert' : 'status'}
                 >
                   {libraryState === 'loading' ? (
-                    <>
-                      <RefreshCw size={24} />
-                      <p>Loading your workspace…</p>
-                    </>
+                    <div
+                      className={`library-skeleton ${view === 'playlists' || view === 'devices' || view === 'home' ? 'rows' : 'cards'}`}
+                    >
+                      <span className="sr-only">Loading your workspace…</span>
+                      <Skeleton className="library-skeleton-bar" />
+                      <div className="library-skeleton-items">
+                        {Array.from({ length: 6 }, (_, index) => (
+                          <Skeleton
+                            key={index}
+                            className="library-skeleton-item"
+                          />
+                        ))}
+                      </div>
+                    </div>
                   ) : (
                     <>
                       <h2>Could not load your workspace</h2>
@@ -1503,6 +1835,41 @@ export default function App() {
                   {view === 'password' && auth.user && (
                     <PasswordSettings user={auth.user} />
                   )}
+                  {view === 'home' && (
+                    <HomeOverview
+                      library={library}
+                      canApprove={library.devices.some((d) => d.canApprove)}
+                      onNavigate={navigateView}
+                      onScreens={(status) => {
+                        setFilters((current) => ({
+                          ...current,
+                          devices: {
+                            ...clearLibraryFilter,
+                            status: status || '',
+                          },
+                        }));
+                        history.pushState(
+                          null,
+                          '',
+                          `/dashboard/screens${status ? `?status=${status}` : ''}`,
+                        );
+                        setView('devices');
+                      }}
+                      onApprove={(d) => {
+                        setPairCode(d.code);
+                        setPairSiteId(
+                          (library.sites || []).find(
+                            (site) =>
+                              site.siteNumber === d.requestedSiteNumber &&
+                              !site.archivedAt,
+                          )?.id || '',
+                        );
+                        setPairOpen(true);
+                      }}
+                      onOpenPlaylist={setPlaylist}
+                      onOpenSlide={setEditing}
+                    />
+                  )}
                   {view === 'stale' && adminControls && (
                     <StaleContent
                       onOpen={(item) => {
@@ -1531,19 +1898,54 @@ export default function App() {
                     />
                   )}
                   {view === 'settings' && adminControls && (
-                    <div className="account-section workspace-settings">
-                      <DataFeeds
-                        sites={library.sites || []}
-                        userId={auth.user?.id}
-                        feeds={library.dataFeeds || []}
-                        groups={library.groups}
-                        isAdmin
-                        onRefresh={refresh}
-                        onAccess={setAccessResource}
-                      />
-                      <AuditHistory refresh={refresh} />
-                      <StockSettings />
-                      <FontSettings fonts={fonts} refresh={refreshFonts} />
+                    <div className="settings-layout">
+                      <nav
+                        className="settings-nav"
+                        aria-label="Settings sections"
+                      >
+                        {[
+                          ['sites', 'Sites'],
+                          ['data-feeds', 'Data feeds'],
+                          ['stocks', 'Stock quotes'],
+                          ['fonts', 'Fonts'],
+                          ['audit', 'Audit history'],
+                        ].map(([id, label]) => (
+                          <a key={id} href={`#settings-${id}`}>
+                            {label}
+                          </a>
+                        ))}
+                      </nav>
+                      <div className="account-section workspace-settings">
+                        <div id="settings-sites" className="settings-panel">
+                          <SiteSettings
+                            groups={library.groups}
+                            onRefresh={refresh}
+                          />
+                        </div>
+                        <div
+                          id="settings-data-feeds"
+                          className="settings-panel"
+                        >
+                          <DataFeeds
+                            sites={library.sites || []}
+                            userId={auth.user?.id}
+                            feeds={library.dataFeeds || []}
+                            groups={library.groups}
+                            isAdmin
+                            onRefresh={refresh}
+                            onAccess={setAccessResource}
+                          />
+                        </div>
+                        <div id="settings-stocks" className="settings-panel">
+                          <StockSettings />
+                        </div>
+                        <div id="settings-fonts" className="settings-panel">
+                          <FontSettings fonts={fonts} refresh={refreshFonts} />
+                        </div>
+                        <div id="settings-audit" className="settings-panel">
+                          <AuditHistory refresh={refresh} />
+                        </div>
+                      </div>
                     </div>
                   )}
                   {view === 'slides' && (
@@ -1573,13 +1975,9 @@ export default function App() {
                                 )
                               }
                             >
-                              <option value="name">Slide name A–Z</option>
-                              <option value="oldest">
-                                Modified time (oldest first)
-                              </option>
-                              <option value="newest">
-                                Modified time (newest first)
-                              </option>
+                              <option value="name">Name A–Z</option>
+                              <option value="newest">Newest first</option>
+                              <option value="oldest">Oldest first</option>
                             </select>
                           </label>
                           <fieldset
@@ -1621,7 +2019,10 @@ export default function App() {
                               data-layout={slideLayout}
                             >
                               {visibleSlides.map((slide) => (
-                                <article className="slide-card" key={slide.id}>
+                                <article
+                                  className={`slide-card${selectedItems.slides.includes(slide.id) ? ' is-selected' : ''}`}
+                                  key={slide.id}
+                                >
                                   {!slide.readOnly && (
                                     <Checkbox
                                       className="library-item-select"
@@ -1710,111 +2111,164 @@ export default function App() {
                                         {slide.name}
                                       </strong>
                                       <span>
-                                        {slide.width} x {slide.height}{' '}
-                                        <span className="dot-separator">/</span>{' '}
+                                        {slide.width} × {slide.height} ·{' '}
                                         {slide.layers.length}{' '}
                                         {slide.layers.length === 1
                                           ? 'layer'
                                           : 'layers'}
                                       </span>
                                     </button>
-                                    <IconButton
-                                      label={`Duplicate ${slide.name}`}
-                                      onClick={() =>
-                                        run(async () => {
-                                          await api('/api/slides', 'POST', {
-                                            ...slide,
-                                            managingGroupId:
-                                              focusedHome?.groupId || null,
-                                            folderId: null,
-                                            name: `${slide.name.slice(0, 90)} copy`,
-                                          });
-                                          await refresh();
-                                        }, 'Slide duplicated')
-                                      }
-                                    >
-                                      <Copy size={16} />
-                                    </IconButton>
-                                    {adminControls && (
-                                      <IconButton
-                                        label={`History of ${slide.name}`}
-                                        onClick={() =>
-                                          setHistoryView({
-                                            kind: 'slide',
-                                            item: {
-                                              id: slide.id,
-                                              name: slide.name,
-                                            },
-                                          })
-                                        }
-                                      >
-                                        <History size={16} />
-                                      </IconButton>
-                                    )}
-                                    {!slide.readOnly && (
-                                      <IconButton
-                                        label={`Delete ${slide.name}`}
-                                        onClick={() =>
-                                          setConfirm({
-                                            title: `Delete "${slide.name}"?`,
-                                            description:
-                                              'The slide will be permanently removed. Download or duplicate anything you want to keep first.',
-                                            dependencies:
-                                              library.playlists.filter(
-                                                (p) =>
-                                                  p.items.some(
-                                                    (item) =>
-                                                      item.slideId === slide.id,
-                                                  ) ||
-                                                  p.publishedSlideIds?.includes(
-                                                    slide.id,
-                                                  ),
-                                              ),
-                                            actionLabel: 'Delete slide',
-                                            action: async () => {
-                                              await api(
-                                                `/api/slides/${slide.id}`,
-                                                'DELETE',
-                                              );
+                                    <ItemMenu
+                                      name={slide.name}
+                                      actions={[
+                                        {
+                                          key: 'open',
+                                          label: slide.readOnly
+                                            ? 'View'
+                                            : 'Edit',
+                                          icon: <Pencil size={16} />,
+                                          onSelect: () => setEditing(slide),
+                                        },
+                                        {
+                                          key: 'duplicate',
+                                          label: 'Duplicate',
+                                          icon: <Copy size={16} />,
+                                          onSelect: () =>
+                                            run(async () => {
+                                              await api('/api/slides', 'POST', {
+                                                ...slide,
+                                                managingGroupId:
+                                                  focusedHome?.groupId || null,
+                                                folderId: null,
+                                                name: `${slide.name.slice(0, 90)} copy`,
+                                              });
                                               await refresh();
-                                            },
-                                          })
-                                        }
-                                      >
-                                        <Trash2 size={16} />
-                                      </IconButton>
-                                    )}
+                                            }, 'Slide duplicated'),
+                                        },
+                                        !slide.readOnly && {
+                                          key: 'tags',
+                                          label: 'Tags',
+                                          icon: <Tags size={16} />,
+                                          onSelect: () => setTaggedSlide(slide),
+                                        },
+                                        !!slide.canShare && {
+                                          key: 'public',
+                                          label: slide.isPublic
+                                            ? 'Make private'
+                                            : 'Make public',
+                                          icon: <Globe size={16} />,
+                                          onSelect: () =>
+                                            run(
+                                              async () => {
+                                                await api(
+                                                  `/api/slides/${slide.id}/public`,
+                                                  'PUT',
+                                                  { public: !slide.isPublic },
+                                                );
+                                                await refresh();
+                                              },
+                                              slide.isPublic
+                                                ? 'Slide is private again'
+                                                : 'Slide is now public',
+                                            ),
+                                        },
+                                        !slide.readOnly &&
+                                          slide.canShare !== false && {
+                                            key: 'access',
+                                            label: 'Manage access',
+                                            icon: <Users size={16} />,
+                                            onSelect: () =>
+                                              setAccessResource({
+                                                kind: 'slide',
+                                                id: slide.id,
+                                                name: slide.name,
+                                              }),
+                                          },
+                                        adminControls && {
+                                          key: 'history',
+                                          label: 'History',
+                                          icon: <History size={16} />,
+                                          onSelect: () =>
+                                            setHistoryView({
+                                              kind: 'slide',
+                                              item: {
+                                                id: slide.id,
+                                                name: slide.name,
+                                              },
+                                            }),
+                                        },
+                                        !slide.readOnly && {
+                                          key: 'delete',
+                                          label: 'Delete',
+                                          icon: <Trash2 size={16} />,
+                                          destructive: true,
+                                          onSelect: () =>
+                                            setConfirm({
+                                              title: `Delete "${slide.name}"?`,
+                                              description:
+                                                'The slide will be permanently removed. Download or duplicate anything you want to keep first.',
+                                              dependencies:
+                                                library.playlists.filter(
+                                                  (p) =>
+                                                    p.items.some(
+                                                      (item) =>
+                                                        item.slideId ===
+                                                        slide.id,
+                                                    ) ||
+                                                    p.publishedSlideIds?.includes(
+                                                      slide.id,
+                                                    ),
+                                                ),
+                                              actionLabel: 'Delete slide',
+                                              action: async () => {
+                                                await api(
+                                                  `/api/slides/${slide.id}`,
+                                                  'DELETE',
+                                                );
+                                                await refresh();
+                                              },
+                                            }),
+                                        },
+                                      ]}
+                                    />
                                   </div>
                                   {slide.readOnly && (
                                     <div className="slide-read-only">
                                       View only
                                     </div>
                                   )}
-                                  <SlideMetadata
-                                    slide={slide}
-                                    onTags={() => setTaggedSlide(slide)}
-                                    onPublic={(next) =>
-                                      run(
-                                        async () => {
-                                          await api(
-                                            `/api/slides/${slide.id}/public`,
-                                            'PUT',
-                                            { public: next },
-                                          );
-                                          await refresh();
-                                        },
-                                        next
-                                          ? 'Slide is now public'
-                                          : 'Slide is private again',
-                                      )
+                                  <ItemMeta
+                                    name={slide.name}
+                                    isPublic={!!slide.isPublic}
+                                    tags={slide.tags}
+                                    access={slide.accessTags}
+                                    onAccess={
+                                      !slide.readOnly &&
+                                      slide.canShare !== false
+                                        ? () =>
+                                            setAccessResource({
+                                              kind: 'slide',
+                                              id: slide.id,
+                                              name: slide.name,
+                                            })
+                                        : undefined
                                     }
-                                    onAccess={() =>
-                                      setAccessResource({
-                                        kind: 'slide',
-                                        id: slide.id,
-                                        name: slide.name,
-                                      })
-                                    }
+                                    usage={usageLabel(
+                                      library.playlists.filter((p) =>
+                                        p.items.some(
+                                          (item) => item.slideId === slide.id,
+                                        ),
+                                      ).length,
+                                      library.devices.filter((d) =>
+                                        library.playlists.some(
+                                          (p) =>
+                                            d.playlistId === p.id &&
+                                            p.publishedSlideIds?.includes(
+                                              slide.id,
+                                            ),
+                                        ),
+                                      ).length,
+                                    )}
                                   />
                                 </article>
                               ))}
@@ -1824,11 +2278,12 @@ export default function App() {
                               <LayoutTemplate size={38} strokeWidth={1.4} />
                               <h2>Your first slide starts here.</h2>
                               <button
+                                className="primary"
                                 onClick={() => run(createSlide)}
                                 disabled={busy}
                               >
                                 <Plus size={18} />
-                                Create a slide
+                                Create your first slide
                               </button>
                             </div>
                           )}
@@ -1854,13 +2309,9 @@ export default function App() {
                               value={playlistSort}
                               onChange={(e) => setPlaylistSort(e.target.value)}
                             >
-                              <option value="name">Playlist name A–Z</option>
-                              <option value="newest">
-                                Modified time (newest first)
-                              </option>
-                              <option value="oldest">
-                                Modified time (oldest first)
-                              </option>
+                              <option value="name">Name A–Z</option>
+                              <option value="newest">Newest first</option>
+                              <option value="oldest">Oldest first</option>
                             </select>
                           </label>
                         </div>,
@@ -1879,7 +2330,7 @@ export default function App() {
                             <div className="playlist-list">
                               {sortedPlaylists.map((p) => (
                                 <article
-                                  className="playlist-row"
+                                  className={`playlist-row${selectedItems.playlists.includes(p.id) ? ' is-selected' : ''}`}
                                   data-library-organized="true"
                                   key={p.id}
                                 >
@@ -1895,7 +2346,12 @@ export default function App() {
                                       }
                                     />
                                   )}
-                                  <div className="playlist-thumb">
+                                  <button
+                                    type="button"
+                                    className="playlist-thumb"
+                                    onClick={() => setPlaylist(p)}
+                                    aria-label={`${p.readOnly ? 'View' : 'Edit'} ${p.name}`}
+                                  >
                                     {library.slides.find(
                                       (s) => s.id === p.items[0]?.slideId,
                                     ) ? (
@@ -1908,7 +2364,7 @@ export default function App() {
                                     ) : (
                                       <ListVideo size={24} />
                                     )}
-                                  </div>
+                                  </button>
                                   <div className="playlist-name-info">
                                     <button
                                       className="title-button"
@@ -1953,13 +2409,33 @@ export default function App() {
                                             skipped
                                           </span>
                                         )}
-                                        <span className="dot-separator">/</span>{' '}
+                                        {' · '}
                                         {playlistDuration(p)} seconds
-                                        {p.fork ? ' / Linked fork' : ''}
-                                        {p.readOnly ? ' / View only' : ''}
+                                        {p.fork ? ' · Linked fork' : ''}
+                                        {p.readOnly ? ' · View only' : ''}
                                       </span>
                                     </button>
-                                    <OrganizationTags item={p} />
+                                    <ItemMeta
+                                      name={p.name}
+                                      tags={p.tags}
+                                      access={p.accessTags}
+                                      onAccess={
+                                        !p.readOnly && p.canShare !== false
+                                          ? () =>
+                                              setAccessResource({
+                                                kind: 'playlist',
+                                                id: p.id,
+                                                name: p.name,
+                                              })
+                                          : undefined
+                                      }
+                                      usage={usageLabel(
+                                        0,
+                                        library.devices.filter(
+                                          (d) => d.playlistId === p.id,
+                                        ).length,
+                                      ).replace(/^on /, 'On ')}
+                                    />
                                     {p.forkSyncError && (
                                       <p className="inline-error" role="alert">
                                         Sync paused: {p.forkSyncError}. The last
@@ -1971,7 +2447,7 @@ export default function App() {
                                     className={`badge ${p.publicationState === 'changes' ? 'amber' : p.publishedAt ? 'green' : ''}`}
                                     title={
                                       p.publishedAt
-                                        ? `Last published ${new Date(p.publishedAt).toLocaleString()}`
+                                        ? `Last published ${formatCentral(p.publishedAt)}`
                                         : undefined
                                     }
                                   >
@@ -1994,77 +2470,110 @@ export default function App() {
                                     >
                                       <Play size={18} />
                                     </IconButton>
-                                    {!p.readOnly && (
-                                      <IconButton
-                                        label={`Edit ${p.name}`}
-                                        onClick={() => setPlaylist(p)}
-                                      >
-                                        <Pencil size={18} />
-                                      </IconButton>
-                                    )}
-                                    {p.publishedAt && (
-                                      <IconButton
-                                        label={`Fork ${p.name}`}
-                                        onClick={() => setForkMaster(p)}
-                                      >
-                                        <GitFork size={18} />
-                                      </IconButton>
-                                    )}
-                                    {adminControls && (
-                                      <IconButton
-                                        label={`History of ${p.name}`}
-                                        onClick={() =>
-                                          setHistoryView({
-                                            kind: 'playlist',
-                                            item: { id: p.id, name: p.name },
-                                          })
-                                        }
-                                      >
-                                        <History size={18} />
-                                      </IconButton>
-                                    )}
-                                    {!p.readOnly && p.canShare !== false && (
-                                      <ManageAccessButton
-                                        resourceName={p.name}
-                                        tags={p.accessTags}
-                                        onClick={() =>
-                                          setAccessResource({
-                                            kind: 'playlist',
-                                            id: p.id,
-                                            name: p.name,
-                                          })
-                                        }
-                                      />
-                                    )}
-                                    {!p.readOnly && (
-                                      <IconButton
-                                        label={`Delete ${p.name}`}
-                                        onClick={() =>
-                                          setConfirm({
-                                            title: `Delete "${p.name}"?`,
-                                            description: `This removes the playlist permanently. ${
-                                              library.devices
-                                                .filter(
-                                                  (d) => d.playlistId === p.id,
-                                                )
-                                                .map((d) => d.name)
-                                                .join(', ') ||
-                                              'No visible screens are assigned'
-                                            }. Assign another playlist to affected screens first. ${library.playlists.filter((f) => f.fork?.masterId === p.id).length} visible linked playlists depend on it.`,
-                                            actionLabel: 'Delete playlist',
-                                            action: async () => {
+                                    <ItemMenu
+                                      name={p.name}
+                                      actions={[
+                                        {
+                                          key: 'open',
+                                          label: p.readOnly ? 'View' : 'Edit',
+                                          icon: <Pencil size={16} />,
+                                          onSelect: () => setPlaylist(p),
+                                        },
+                                        !p.fork && {
+                                          key: 'duplicate',
+                                          label: 'Duplicate',
+                                          icon: <Copy size={16} />,
+                                          onSelect: () =>
+                                            run(async () => {
                                               await api(
-                                                `/api/playlists/${p.id}`,
-                                                'DELETE',
+                                                '/api/playlists',
+                                                'POST',
+                                                {
+                                                  name: `${p.name.slice(0, 90)} copy`,
+                                                  transition: p.transition,
+                                                  tags: p.tags || [],
+                                                  managingGroupId:
+                                                    focusedHome?.groupId ||
+                                                    null,
+                                                  items: p.items.map(
+                                                    (item) => ({
+                                                      slideId: item.slideId,
+                                                      duration: item.duration,
+                                                      startsAt: item.startsAt,
+                                                      expiresAt: item.expiresAt,
+                                                      scheduleEnabled:
+                                                        item.scheduleEnabled,
+                                                    }),
+                                                  ),
+                                                },
                                               );
                                               await refresh();
-                                            },
-                                          })
-                                        }
-                                      >
-                                        <Trash2 size={16} />
-                                      </IconButton>
-                                    )}
+                                            }, 'Playlist duplicated'),
+                                        },
+                                        !!p.publishedAt && {
+                                          key: 'fork',
+                                          label: 'Fork',
+                                          icon: <GitFork size={16} />,
+                                          onSelect: () => setForkMaster(p),
+                                        },
+                                        !p.readOnly && {
+                                          key: 'tags',
+                                          label: 'Tags',
+                                          icon: <Tags size={16} />,
+                                          onSelect: () => setTaggedPlaylist(p),
+                                        },
+                                        !p.readOnly &&
+                                          p.canShare !== false && {
+                                            key: 'access',
+                                            label: 'Manage access',
+                                            icon: <Users size={16} />,
+                                            onSelect: () =>
+                                              setAccessResource({
+                                                kind: 'playlist',
+                                                id: p.id,
+                                                name: p.name,
+                                              }),
+                                          },
+                                        adminControls && {
+                                          key: 'history',
+                                          label: 'History',
+                                          icon: <History size={16} />,
+                                          onSelect: () =>
+                                            setHistoryView({
+                                              kind: 'playlist',
+                                              item: { id: p.id, name: p.name },
+                                            }),
+                                        },
+                                        !p.readOnly && {
+                                          key: 'delete',
+                                          label: 'Delete',
+                                          icon: <Trash2 size={16} />,
+                                          destructive: true,
+                                          onSelect: () =>
+                                            setConfirm({
+                                              title: `Delete "${p.name}"?`,
+                                              description: `This removes the playlist permanently. ${
+                                                library.devices
+                                                  .filter(
+                                                    (d) =>
+                                                      d.playlistId === p.id,
+                                                  )
+                                                  .map((d) => d.name)
+                                                  .join(', ') ||
+                                                'No visible screens are assigned'
+                                              }. Assign another playlist to affected screens first. ${library.playlists.filter((f) => f.fork?.masterId === p.id).length} visible linked playlists depend on it.`,
+                                              actionLabel: 'Delete playlist',
+                                              action: async () => {
+                                                await api(
+                                                  `/api/playlists/${p.id}`,
+                                                  'DELETE',
+                                                );
+                                                await refresh();
+                                              },
+                                            }),
+                                        },
+                                      ]}
+                                    />
                                   </div>
                                 </article>
                               ))}
@@ -2074,6 +2583,7 @@ export default function App() {
                               <ListVideo size={38} strokeWidth={1.4} />
                               <h2>A sequence for every screen.</h2>
                               <button
+                                className="primary"
                                 onClick={() =>
                                   setPlaylist({
                                     id: '',
@@ -2086,7 +2596,7 @@ export default function App() {
                                 }
                               >
                                 <Plus size={18} />
-                                Create a playlist
+                                Create your first playlist
                               </button>
                             </div>
                           )}
@@ -2109,7 +2619,7 @@ export default function App() {
                           aria-label="Screen view"
                         >
                           <IconButton
-                            label="Row view"
+                            label="List view"
                             active={screenLayout === 'list'}
                             onClick={() => setScreenLayout('list')}
                           >
@@ -2122,6 +2632,13 @@ export default function App() {
                           >
                             <Grid2X2 size={18} />
                           </IconButton>
+                          <IconButton
+                            label="Group by site"
+                            active={screenGrouping}
+                            onClick={() => setScreenGrouping((value) => !value)}
+                          >
+                            <Store size={18} />
+                          </IconButton>
                         </fieldset>,
                       )}
                       {!!library.devices.length && !visibleDevices.length && (
@@ -2130,156 +2647,88 @@ export default function App() {
                           clear the filters.
                         </p>
                       )}
-                      <div className="screen-summary">
-                        <div>
-                          <strong>
-                            {
-                              visibleDevices.filter(
-                                (d) =>
-                                  d.approved &&
-                                  d.lastSeen &&
-                                  Date.now() - Date.parse(d.lastSeen) < 90000,
-                              ).length
-                            }
-                          </strong>
-                          <span>
-                            <span className="status-dot" />
-                            Connected
-                          </span>
-                        </div>
-                        <div>
-                          <strong>
-                            {
-                              visibleDevices.filter(
-                                (d) =>
-                                  d.approved &&
-                                  (!d.lastSeen ||
-                                    Date.now() - Date.parse(d.lastSeen) >=
-                                      90000),
-                              ).length
-                            }
-                          </strong>
-                          <span>Offline</span>
-                        </div>
-                        <div>
-                          <strong>
-                            {visibleDevices.filter((d) => !d.approved).length}
-                          </strong>
-                          <span>Awaiting approval</span>
-                        </div>
-                      </div>
+                      {!!library.devices.length && (
+                        <fieldset
+                          className="screen-summary"
+                          aria-label="Filter screens by status"
+                        >
+                          {(
+                            [
+                              ['online', 'Connected', 'green'],
+                              ['offline', 'Offline', 'red'],
+                              ['pending', 'Awaiting approval', 'amber'],
+                            ] as const
+                          ).map(([value, label, tone]) => (
+                            <button
+                              type="button"
+                              key={value}
+                              className={`screen-stat${screenCounts[value] ? ` ${tone}` : ''}`}
+                              aria-pressed={filters.devices.status === value}
+                              onClick={() =>
+                                setFilters((current) => ({
+                                  ...current,
+                                  devices: {
+                                    ...current.devices,
+                                    status:
+                                      current.devices.status === value
+                                        ? ''
+                                        : value,
+                                  },
+                                }))
+                              }
+                            >
+                              <strong>{screenCounts[value]}</strong>
+                              <span>
+                                <span className="status-dot" />
+                                {label}
+                              </span>
+                            </button>
+                          ))}
+                        </fieldset>
+                      )}
                       {library.devices.length ? (
                         <div
                           className="devices-list"
                           data-layout={screenLayout}
                         >
-                          {visibleDevices.map((d) => (
-                            <DeviceRow
-                              key={d.id}
-                              device={d}
-                              sites={library.sites || []}
-                              onTransfer={() => setTransferDevice(d)}
-                              onSiteAssign={(siteId) =>
-                                run(async () => {
-                                  await api(
-                                    `/api/devices/${d.id}/site`,
-                                    'POST',
-                                    { siteId },
-                                  );
-                                  await refresh();
-                                }, 'Site assigned. Waiting for the player to sync.')
-                              }
-                              canManage={adminControls}
-                              onHistory={() =>
-                                setHistoryView({
-                                  kind: 'device',
-                                  item: { id: d.id, name: d.name },
-                                })
-                              }
-                              canApprove={!!d.canApprove}
-                              playlists={library.playlists}
-                              busy={busy}
-                              onRename={async (name) => {
-                                await api(`/api/devices/${d.id}`, 'PUT', {
-                                  name,
-                                  playlistId: d.playlistId,
-                                  blank: d.blank,
-                                  rotation: d.rotation,
-                                });
-                                await refresh();
-                                setNotice('Screen renamed');
-                              }}
-                              onSave={(patch) =>
-                                run(async () => {
-                                  await api(
-                                    `/api/devices/${d.id}`,
-                                    'PUT',
-                                    patch,
-                                  );
-                                  await refresh();
-                                }, 'Screen settings saved. Waiting for the player to sync.')
-                              }
-                              onApprove={() => {
-                                setPairCode(d.code);
-                                setPairSiteId(
-                                  (library.sites || []).find(
-                                    (site) =>
-                                      site.siteNumber ===
-                                        d.requestedSiteNumber &&
-                                      !site.archivedAt,
-                                  )?.id || '',
-                                );
-                                setPairOpen(true);
-                              }}
-                              onManageAccess={() =>
-                                setAccessResource({
-                                  kind: 'device',
-                                  id: d.id,
-                                  name: d.name,
-                                })
-                              }
-                              onCommand={(type) => {
-                                const action = async () => {
-                                  await api(
-                                    `/api/devices/${d.id}/command`,
-                                    'POST',
-                                    { type },
-                                  );
-                                  await refresh();
-                                };
-                                if (type === 'reboot')
-                                  setConfirm({
-                                    title: `Restart "${d.name}"?`,
-                                    description:
-                                      'Playback will be interrupted while the player restarts and reconnects. The command runs when the screen next connects.',
-                                    actionLabel: 'Restart screen',
-                                    action,
-                                  });
-                                else run(action, 'Refresh queued');
-                              }}
-                              onDelete={() =>
-                                setConfirm({
-                                  title: `Revoke "${d.name}"?`,
-                                  description:
-                                    'The screen loses server access and must be paired again. An offline player may continue showing its cached content until it reconnects.',
-                                  actionLabel: 'Revoke screen',
-                                  action: async () => {
-                                    await api(`/api/devices/${d.id}`, 'DELETE');
-                                    await refresh();
-                                  },
-                                })
-                              }
-                            />
-                          ))}
+                          {screenGrouping
+                            ? screenGroups.map((group) => (
+                                <section
+                                  key={group.key}
+                                  className="screen-site-group"
+                                  aria-label={group.label}
+                                >
+                                  <h2>
+                                    {group.label}
+                                    <span>
+                                      {group.devices.length}{' '}
+                                      {group.devices.length === 1
+                                        ? 'screen'
+                                        : 'screens'}
+                                      {group.offline
+                                        ? ` · ${group.offline} offline`
+                                        : ''}
+                                    </span>
+                                  </h2>
+                                  {group.devices.map(renderDevice)}
+                                </section>
+                              ))
+                            : visibleDevices.map(renderDevice)}
                         </div>
                       ) : (
                         <div className="empty-state">
                           <Monitor size={38} strokeWidth={1.4} />
                           <h2>Ready for your first screen.</h2>
                           {adminControls ? (
-                            <button onClick={() => setPairOpen(true)}>
+                            <button
+                              className="primary"
+                              onClick={() => {
+                                setScreenPlatform('');
+                                setAddScreenOpen(true);
+                              }}
+                            >
                               <Plus size={18} />
-                              Pair a screen
+                              Add your first screen
                             </button>
                           ) : (
                             <p>
@@ -2294,6 +2743,7 @@ export default function App() {
                   )}
                   {view === 'media' && (
                     <MediaLibrary
+                      key={mediaKey}
                       isAdmin={adminControls}
                       assets={library.assets}
                       slides={library.slides}
@@ -2322,10 +2772,6 @@ export default function App() {
                 </>
               )}
             </div>
-            <footer className="workspace-footer">
-              <span>YOUR CONTENT. YOUR SCREENS.</span>
-              <span>OpenFrame / Community edition</span>
-            </footer>
           </main>
           {editing?.readOnly && (
             <Modal
@@ -2360,6 +2806,13 @@ export default function App() {
                   slide,
                 );
                 await refresh();
+                toast(
+                  library.playlists.some((p) =>
+                    p.publishedSlideIds?.includes(saved.id),
+                  )
+                    ? 'Slide saved. Screens update on their next sync.'
+                    : 'Slide saved',
+                );
                 return saved;
               }}
             />
@@ -2420,6 +2873,10 @@ export default function App() {
           {playlist && !playlist.readOnly && (
             <PlaylistEditor
               initial={playlist}
+              screenCount={
+                library.devices.filter((d) => d.playlistId === playlist.id)
+                  .length
+              }
               slides={library.slides}
               folders={library.slideFolders || []}
               assets={library.assets}
@@ -2431,7 +2888,11 @@ export default function App() {
                   ?.name
               }
               onClose={() => setPlaylist(null)}
-              onSave={savePlaylist}
+              onSave={async (p) => {
+                const saved = await savePlaylist(p);
+                toast('Draft saved');
+                return saved;
+              }}
               onSharePlan={(candidate) =>
                 api<PlaylistShareChange[]>(
                   `/api/playlists/${candidate.id || 'new'}/share-plan`,
@@ -2458,6 +2919,7 @@ export default function App() {
                   throw new Error(
                     'Published playlist is unavailable. Refresh the library.',
                   );
+                toast('Playlist published');
                 return published;
               }}
               onPreview={(id, version = 'draft') => setPreview({ id, version })}
@@ -2506,7 +2968,7 @@ export default function App() {
                     aria-label="Managing group"
                     defaultValue={focusedHome?.groupId || ''}
                   >
-                    <option value="">Personal playlist</option>
+                    <option value="">Personal (only you)</option>
                     {orderedTree(groups)
                       .filter(
                         ({ item }) =>
@@ -2646,6 +3108,15 @@ export default function App() {
             onClose={() => setTaggedSlide(null)}
             onChanged={refresh}
           />
+          <SlideTagsDialog
+            slide={taggedPlaylist}
+            kind="playlists"
+            existingTags={[
+              ...new Set(library.playlists.flatMap((item) => item.tags || [])),
+            ]}
+            onClose={() => setTaggedPlaylist(null)}
+            onChanged={refresh}
+          />
           {transferDevice && (
             <SiteTransfer
               device={transferDevice}
@@ -2769,6 +3240,9 @@ export default function App() {
                 onClick={() =>
                   run(async () => {
                     await confirm!.action();
+                    toast(
+                      completedLabel(confirm!.actionLabel || 'Delete item'),
+                    );
                     setConfirm(null);
                   })
                 }
@@ -2825,12 +3299,7 @@ export default function App() {
               />
             )}
           </Modal>
-          {notice && (
-            <output className="notification">
-              <CheckCircle2 size={18} />
-              {notice}
-            </output>
-          )}
+          <Toaster />
         </SidebarProvider>
       )}
       {auth?.authenticated && uploadNotice}
@@ -2896,8 +3365,58 @@ function DeviceRow({
   const online = connectionState(device) === 'online';
   const assignedPlaylist = playlists.find((p) => p.id === device.playlistId);
   const playback = playbackState(device, assignedPlaylist);
+  const controls = (
+    <div className="device-controls">
+      <label>
+        Playlist
+        <select
+          value={device.playlistId || ''}
+          disabled={busy}
+          onChange={(e) =>
+            onSave({ ...device, playlistId: e.target.value || null })
+          }
+        >
+          <option value="">Unassigned</option>
+          {playlists.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+              {p.publishedAt ? '' : ' (draft)'}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Rotation
+        <select
+          value={device.rotation}
+          disabled={busy}
+          onChange={(e) =>
+            onSave({
+              ...device,
+              rotation: Number(e.target.value) as Device['rotation'],
+            })
+          }
+        >
+          {[0, 90, 180, 270].map((r) => (
+            <option key={r} value={r}>
+              {r} degrees
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="switch-label" htmlFor={`blank-${device.id}`}>
+        Blank screen
+        <Switch
+          id={`blank-${device.id}`}
+          checked={device.blank}
+          disabled={busy}
+          onCheckedChange={(blank) => onSave({ ...device, blank })}
+        />
+      </label>
+    </div>
+  );
   return (
-    <article className="device-row">
+    <article className={`device-row${device.approved ? '' : ' is-pending'}`}>
       <div className="device-identity">
         <Monitor size={25} />
         <div>
@@ -2934,61 +3453,144 @@ function DeviceRow({
             </form>
           ) : (
             <div className="screen-name-display">
-              <strong>{device.name}</strong>
-              {(device.approved || canManage) && (
+              {device.approved || canManage ? (
                 <button
                   type="button"
+                  className="screen-name-button"
+                  title="Click to rename"
                   onClick={() => setEditingName(true)}
-                  aria-label={`Rename ${device.name}`}
                 >
-                  Rename
+                  <strong>{device.name}</strong>
                 </button>
+              ) : (
+                <strong>{device.name}</strong>
               )}
             </div>
           )}
           {nameError && <p className="inline-error">{nameError}</p>}
-          <span>
-            {device.lastSeen
-              ? `Last heartbeat: ${new Date(device.lastSeen).toLocaleString()}`
-              : 'Last heartbeat: not yet received'}
+          <span className="device-meta">
+            <span
+              title={
+                device.lastSeen ? formatCentral(device.lastSeen) : undefined
+              }
+            >
+              {device.lastSeen
+                ? `Last seen ${formatAgo(device.lastSeen)}`
+                : 'Never connected'}
+            </span>
+            <span aria-hidden="true"> · </span>
+            <span>
+              {device.siteId
+                ? (() => {
+                    const site = sites.find(
+                      (item) => item.id === device.siteId,
+                    );
+                    return site
+                      ? `Site ${site.siteNumber} · ${site.name}`
+                      : 'Site unavailable';
+                  })()
+                : device.requestedSiteNumber
+                  ? `Requested site ${device.requestedSiteNumber} · Not assigned`
+                  : 'Site unassigned'}
+            </span>
+            {device.approved && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <output
+                  className={`playback-state ${playback === 'Playback error' ? 'error' : ''}`}
+                  title="Connection is based on the player heartbeat. Playback is reported by the player."
+                >
+                  {playback}
+                </output>
+              </>
+            )}
           </span>
         </div>
-        <span className={`badge ${device.approved && online ? 'green' : ''}`}>
+        {device.approved && controls}
+        <span
+          className={`badge ${!device.approved ? 'amber' : online ? 'green' : 'red'}`}
+        >
           {!device.approved
             ? 'Awaiting approval'
             : online
               ? 'Connected'
               : 'Offline'}
         </span>
+        {!device.approved && canApprove && (
+          <button type="button" className="primary" onClick={onApprove}>
+            <Check size={16} /> Approve
+          </button>
+        )}
+        <ItemMenu
+          name={device.name}
+          actions={[
+            (device.approved || canManage) && {
+              key: 'rename',
+              label: 'Rename',
+              icon: <Pencil size={16} />,
+              onSelect: () => setEditingName(true),
+            },
+            device.approved &&
+              device.canShare !== false && {
+                key: 'access',
+                label: 'Manage access',
+                icon: <Users size={16} />,
+                onSelect: onManageAccess,
+              },
+            device.approved &&
+              !!device.siteId &&
+              canManage && {
+                key: 'transfer',
+                label: 'Transfer site',
+                ariaLabel: `Transfer ${device.name} to another site`,
+                icon: <ArrowLeftRight size={16} />,
+                disabled:
+                  busy ||
+                  (!!device.siteTransfer && !device.siteTransfer.clearedAt),
+                onSelect: onTransfer,
+              },
+            device.approved && {
+              key: 'refresh',
+              label: 'Refresh content',
+              ariaLabel: `Refresh content on ${device.name}`,
+              icon: <RefreshCw size={16} />,
+              disabled: busy,
+              onSelect: () => onCommand('refresh'),
+            },
+            device.approved && {
+              key: 'restart',
+              label: 'Restart player',
+              ariaLabel: `Restart ${device.name}`,
+              icon: <Power size={16} />,
+              disabled: busy,
+              onSelect: () => onCommand('reboot'),
+            },
+            device.approved &&
+              canManage && {
+                key: 'history',
+                label: 'History',
+                icon: <History size={16} />,
+                onSelect: onHistory,
+              },
+            canManage && {
+              key: 'delete',
+              label: device.approved ? 'Revoke screen' : 'Remove',
+              ariaLabel: device.approved
+                ? `Revoke ${device.name}`
+                : `Remove pending screen ${device.name}`,
+              icon: <Trash2 size={16} />,
+              destructive: true,
+              onSelect: onDelete,
+            },
+          ]}
+        />
       </div>
-      <span className="muted">
-        {device.siteId
-          ? (() => {
-              const site = sites.find((item) => item.id === device.siteId);
-              return site
-                ? `Site ${site.siteNumber} · ${site.name}`
-                : 'Site unavailable';
-            })()
-          : device.requestedSiteNumber
-            ? `Requested site ${device.requestedSiteNumber} · Not assigned`
-            : 'Site unassigned'}
-      </span>
       {device.siteTransfer && (
         <p className="muted">
           {device.siteTransfer.clearedAt
             ? 'Previous site cache cleared'
             : 'Transfer pending · waiting for the player to clear its previous site'}
         </p>
-      )}
-      {device.approved && device.siteId && canManage && (
-        <button
-          disabled={
-            busy || (!!device.siteTransfer && !device.siteTransfer.clearedAt)
-          }
-          onClick={onTransfer}
-        >
-          Transfer site
-        </button>
       )}
       {device.approved && !device.siteId && canManage && sites.length > 0 && (
         <form
@@ -3023,99 +3625,6 @@ function DeviceRow({
       )}
       {device.approved ? (
         <>
-          <div className="device-controls">
-            <label>
-              Playlist
-              <select
-                value={device.playlistId || ''}
-                disabled={busy}
-                onChange={(e) =>
-                  onSave({ ...device, playlistId: e.target.value || null })
-                }
-              >
-                <option value="">Unassigned</option>
-                {playlists.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.publishedAt ? '' : ' (draft)'}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Rotation
-              <select
-                value={device.rotation}
-                disabled={busy}
-                onChange={(e) =>
-                  onSave({
-                    ...device,
-                    rotation: Number(e.target.value) as Device['rotation'],
-                  })
-                }
-              >
-                {[0, 90, 180, 270].map((r) => (
-                  <option key={r} value={r}>
-                    {r} degrees
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="switch-label" htmlFor={`blank-${device.id}`}>
-              Blank screen
-              <Switch
-                id={`blank-${device.id}`}
-                checked={device.blank}
-                disabled={busy}
-                onCheckedChange={(blank) => onSave({ ...device, blank })}
-              />
-            </label>
-            <div className="row-actions">
-              {device.canShare !== false && (
-                <ManageAccessButton
-                  resourceName={device.name}
-                  tags={device.accessTags}
-                  onClick={onManageAccess}
-                />
-              )}
-              {canManage && (
-                <IconButton
-                  label={`History of ${device.name}`}
-                  onClick={onHistory}
-                >
-                  <History size={18} />
-                </IconButton>
-              )}
-              <IconButton
-                label="Refresh content"
-                disabled={busy}
-                onClick={() => onCommand('refresh')}
-              >
-                <RefreshCw size={18} />
-              </IconButton>
-              <IconButton
-                label="Restart player"
-                disabled={busy}
-                onClick={() => onCommand('reboot')}
-              >
-                <Power size={18} />
-              </IconButton>
-              {canManage && (
-                <IconButton label="Revoke device" onClick={onDelete}>
-                  <Trash2 size={18} />
-                </IconButton>
-              )}
-            </div>
-          </div>
-          <output
-            className={`device-message playback-state ${playback === 'Playback error' ? 'error' : ''}`}
-          >
-            <strong>{playback}</strong>
-            <span>
-              Connection is based on the player heartbeat. Playback is reported
-              by the player.
-            </span>
-          </output>
           {device.command && (
             <p className="device-message">
               {device.command.type === 'reboot' ? 'Restart' : 'Refresh'} queued
@@ -3190,16 +3699,11 @@ function DeviceRow({
           </details>
         </>
       ) : (
-        <div className="device-controls">
-          {canApprove && (
-            <button onClick={onApprove}>Enter pairing code</button>
-          )}
-          {canManage && (
-            <IconButton label="Remove pending screen" onClick={onDelete}>
-              <Trash2 size={18} />
-            </IconButton>
-          )}
-        </div>
+        <p className="device-message">
+          {canApprove
+            ? 'Approve this screen with the pairing code it shows to start playback.'
+            : 'An administrator needs to approve this screen before it plays anything.'}
+        </p>
       )}
     </article>
   );
@@ -3463,6 +3967,7 @@ function Editor({
       layer.width = Math.max(1, layer.width);
       layer.height = Math.max(1, layer.height);
     }
+    placeClear(layer, slide.layers);
     change({ ...slide, layers: [...slide.layers, layer] });
     setSelected(layer.id);
     showProperties();
@@ -3521,10 +4026,13 @@ function Editor({
     setMedia(null);
   }
   const affectsPublished = publishedPlaylists.length > 0;
-  const saveLabel = affectsPublished ? 'Save and update screens' : 'Save slide';
   const affectedScreens = screens.filter((d) =>
     publishedPlaylists.some((p) => p.id === d.playlistId),
   );
+  // One Save button; a short note says when saving reaches screens.
+  const liveNote = affectsPublished
+    ? `Live on ${publishedPlaylists.length} ${publishedPlaylists.length === 1 ? 'playlist' : 'playlists'}${affectedScreens.length ? ` · ${affectedScreens.length} ${affectedScreens.length === 1 ? 'screen updates' : 'screens update'} on save` : ''}`
+    : '';
   async function save() {
     if (!dirty && !slide.id) {
       onClose();
@@ -3631,20 +4139,16 @@ function Editor({
                   ? 'All changes saved'
                   : 'New draft · not saved'}
             </span>
+            {liveNote && (
+              <span
+                className="editor-live-note"
+                title={`Playlists: ${publishedPlaylists.map((p) => p.name).join(', ')}.${affectedScreens.length ? ` Screens: ${affectedScreens.map((d) => d.name).join(', ')}.` : ''} Connected players receive changes on their next sync. Playlist order and timing still require publishing.`}
+              >
+                {liveNote}
+              </span>
+            )}
           </div>
           <div className="editor-header-actions">
-            <label className="editor-background">
-              Background
-              <input
-                type="color"
-                aria-label="Slide background"
-                disabled={busy}
-                value={slide.background}
-                onChange={(e) =>
-                  change({ ...slide, background: e.target.value })
-                }
-              />
-            </label>
             <IconButton
               label="Undo"
               disabled={busy || !past.length}
@@ -3669,25 +4173,85 @@ function Editor({
             </IconButton>
             <button
               className="primary"
-              aria-label={saveLabel}
+              aria-label="Save slide"
               disabled={busy || !slide.name.trim() || (!slide.id && !dirty)}
               onClick={save}
             >
               <Save size={17} />
-              <span className="editor-save-label">{saveLabel}</span>
-              <span className="editor-save-label-mobile">
-                {affectsPublished ? 'Save & update' : 'Save'}
-              </span>
+              Save
             </button>
           </div>
         </header>
         <div className="editor-ribbon" role="toolbar" aria-label="Slide tools">
           <fieldset>
             <legend>Insert</legend>
-            <button onClick={() => add('text')}>Text box</button>
-            <button onClick={() => setMedia('add')}>Image / video</button>
-            <button onClick={() => add('data')}>Metric card</button>
-            <button onClick={() => add('shape')}>Shape</button>
+            <button onClick={() => add('text')}>
+              <Type size={16} /> Text box
+            </button>
+            <button onClick={() => setMedia('add')}>
+              <ImagePlus size={16} /> Image / video
+            </button>
+            <InsertMenu
+              label="Shape"
+              icon={<Square size={16} />}
+              items={[
+                {
+                  label: 'Rectangle',
+                  name: 'Add rectangle',
+                  icon: <Square size={16} />,
+                  onSelect: () => add('shape', undefined, 'rectangle'),
+                },
+                {
+                  label: 'Circle',
+                  name: 'Add circle',
+                  icon: <Circle size={16} />,
+                  onSelect: () => add('shape', undefined, 'circle'),
+                },
+              ]}
+            />
+            <InsertMenu
+              label="Widgets"
+              icon={<LayoutGrid size={16} />}
+              items={[
+                {
+                  label: 'Clock',
+                  name: 'Add clock widget',
+                  icon: <Clock size={16} />,
+                  onSelect: () => add('clock'),
+                },
+                {
+                  label: 'Weather',
+                  name: 'Add weather widget',
+                  icon: <CloudSun size={16} />,
+                  onSelect: () => add('weather'),
+                },
+                {
+                  label: 'Forecast card',
+                  name: 'Add forecast card',
+                  icon: <CloudSun size={16} />,
+                  onSelect: () => add('forecast-card'),
+                },
+                {
+                  label: 'Counter',
+                  name: 'Add counter widget',
+                  icon: <Timer size={16} />,
+                  onSelect: () => add('counter'),
+                },
+                {
+                  label: 'Stocks',
+                  name: 'Add stock tracker',
+                  icon: <TrendingUp size={16} />,
+                  onSelect: () => add('stocks'),
+                },
+                ...dataModes.map(({ mode, label, icon: Icon }) => ({
+                  label,
+                  name: `Add ${label.toLowerCase()} widget`,
+                  icon: <Icon size={16} />,
+                  onSelect: () => add('data', undefined, undefined, mode),
+                  group: 'Data',
+                })),
+              ]}
+            />
           </fieldset>
           <fieldset>
             <legend>Slide</legend>
@@ -3705,6 +4269,18 @@ function Editor({
               <option value="landscape">Landscape · 16:9</option>
               <option value="portrait">Portrait · 9:16</option>
             </select>
+            <label className="editor-background">
+              Background
+              <input
+                type="color"
+                aria-label="Slide background"
+                disabled={busy}
+                value={slide.background}
+                onChange={(e) =>
+                  change({ ...slide, background: e.target.value })
+                }
+              />
+            </label>
           </fieldset>
           {current?.type === 'text' && (
             <fieldset
@@ -3845,27 +4421,11 @@ function Editor({
               </fieldset>
             </fieldset>
           )}
-          <fieldset>
-            <legend>Arrange</legend>
-            <button
-              disabled={!current && !arrangeIds.length}
-              onClick={deleteSelection}
-            >
-              Delete
-            </button>
-          </fieldset>
         </div>
-        {affectsPublished && (
-          <div className="publication-impact" role="note">
-            <strong>Saving updates published content.</strong>{' '}
-            <span>
-              Playlists: {publishedPlaylists.map((p) => p.name).join(', ')}.
-              {affectedScreens.length
-                ? ` Screens: ${affectedScreens.map((d) => d.name).join(', ')}.`
-                : ' No screens are currently assigned.'}{' '}
-              Connected players receive changes on their next sync. Playlist
-              order and timing still require publishing.
-            </span>
+        {/* Under the toolbar so it shows whichever panel is open on a phone. */}
+        {error && (
+          <div className="inline-error editor-error" role="alert">
+            {error}
           </div>
         )}
         <div className="editor-body" inert={busy}>
@@ -3898,102 +4458,6 @@ function Editor({
               <Layers size={16} />
               Layers <span>{slide.layers.length}</span>
             </h2>
-            <details className="insert-tools">
-              <summary>More widgets &amp; tools</summary>
-              <section
-                className="insert-tool-group"
-                aria-labelledby="insert-content-heading"
-              >
-                <h3 className="insert-tool-heading" id="insert-content-heading">
-                  Content
-                </h3>
-                <div className="insert-tool-buttons">
-                  <IconButton
-                    label="Add text"
-                    caption="Text"
-                    onClick={() => add('text')}
-                  >
-                    <Type size={20} />
-                  </IconButton>
-                  <IconButton
-                    label="Add media"
-                    caption="Media"
-                    onClick={() => setMedia('add')}
-                  >
-                    <ImagePlus size={20} />
-                  </IconButton>
-                  <IconButton
-                    label="Add rectangle"
-                    caption="Rectangle"
-                    onClick={() => add('shape', undefined, 'rectangle')}
-                  >
-                    <Square size={20} />
-                  </IconButton>
-                  <IconButton
-                    label="Add circle"
-                    caption="Circle"
-                    onClick={() => add('shape', undefined, 'circle')}
-                  >
-                    <Circle size={20} />
-                  </IconButton>
-                </div>
-              </section>
-              <section
-                className="insert-tool-group"
-                aria-labelledby="insert-widgets-heading"
-              >
-                <h3 className="insert-tool-heading" id="insert-widgets-heading">
-                  Widgets
-                </h3>
-                <div className="insert-tool-buttons">
-                  <IconButton
-                    label="Add clock widget"
-                    caption="Clock"
-                    onClick={() => add('clock')}
-                  >
-                    <Clock size={20} />
-                  </IconButton>
-                  <IconButton
-                    label="Add weather widget"
-                    caption="Weather"
-                    onClick={() => add('weather')}
-                  >
-                    <CloudSun size={20} />
-                  </IconButton>
-                  <IconButton
-                    label="Add forecast card"
-                    caption="Forecast card"
-                    onClick={() => add('forecast-card')}
-                  >
-                    <CloudSun size={20} />
-                  </IconButton>
-                  <IconButton
-                    label="Add counter widget"
-                    caption="Counter"
-                    onClick={() => add('counter')}
-                  >
-                    <Timer size={20} />
-                  </IconButton>
-                  <IconButton
-                    label="Add stock tracker"
-                    caption="Stocks"
-                    onClick={() => add('stocks')}
-                  >
-                    <TrendingUp size={20} />
-                  </IconButton>
-                  {dataModes.map(({ mode, label, icon: Icon }) => (
-                    <IconButton
-                      key={mode}
-                      label={`Add ${label.toLowerCase()} widget`}
-                      caption={label}
-                      onClick={() => add('data', undefined, undefined, mode)}
-                    >
-                      <Icon size={20} />
-                    </IconButton>
-                  ))}
-                </div>
-              </section>
-            </details>
             <div className="arrange-selection">
               <button
                 type="button"
@@ -4207,11 +4671,6 @@ function Editor({
               </span>
               <span>{dirty ? 'Draft' : 'Saved'}</span>
             </div>
-            {error && (
-              <div className="inline-error" role="alert">
-                {error}
-              </div>
-            )}
           </section>
           <aside
             className="properties-panel"
@@ -4266,7 +4725,7 @@ function Editor({
                 Layer lock
                 <select
                   aria-label="Layer lock"
-                  title="Full Lock prevents movement and editing. Lock movement allows content edits."
+                  title="Lock everything prevents moving and editing. Lock position still allows content edits."
                   value={current.lockMode || 'none'}
                   onChange={(e) =>
                     patchLayer({
@@ -4278,8 +4737,8 @@ function Editor({
                   }
                 >
                   <option value="none">Unlocked</option>
-                  <option value="full">Full Lock</option>
-                  <option value="movement">Lock movement</option>
+                  <option value="movement">Lock position</option>
+                  <option value="full">Lock everything</option>
                 </select>
               </label>
             )}
@@ -5302,6 +5761,16 @@ type PlaylistShareChange = {
   canShare: boolean;
 };
 
+const sequenceDragType = 'application/x-openframe-sequence';
+const pickerDragType = 'application/x-openframe-picker-slide';
+// 75 → "1:15", 3725 → "1:02:05".
+function formatRunTime(seconds: number) {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rest = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${rest}` : `${m}:${rest}`;
+}
 function PlaylistEditor({
   initial,
   slides,
@@ -5317,7 +5786,9 @@ function PlaylistEditor({
   onShare,
   onPublish,
   onPreview,
+  screenCount = 0,
 }: {
+  screenCount?: number;
   initial: Playlist;
   slides: Slide[];
   folders: NonNullable<Library['slideFolders']>;
@@ -5338,6 +5809,8 @@ function PlaylistEditor({
 }) {
   const [p, setP] = useState<Playlist>(structuredClone(initial));
   const [duplicateSlide, setDuplicateSlide] = useState<Slide | null>(null);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropActive, setDropActive] = useState(false);
   const [scheduleNow, setScheduleNow] = useState(Date.now);
   const hasSchedule = p.items.some(
     (item) =>
@@ -5439,6 +5912,19 @@ function PlaylistEditor({
       setBusy(false);
     }
   }
+  // Drag a row onto another row to put it in that position.
+  function moveTo(from: number, to: number) {
+    if (!Number.isInteger(from) || from === to) return;
+    if (from < 0 || from >= p.items.length) return;
+    const items = [...p.items];
+    const [moved] = items.splice(from, 1);
+    items.splice(to, 0, moved);
+    setP({
+      ...p,
+      items,
+      ...(p.fork ? { fork: { ...p.fork, order: 'custom' } } : {}),
+    });
+  }
   function move(index: number, offset: number) {
     const items = [...p.items];
     const to = index + offset;
@@ -5487,26 +5973,37 @@ function PlaylistEditor({
           if (!busy) navigation.requestLeave();
         }}
         wide
+        className="playlist-editor-modal"
         footer={
           <>
             <div className="dialog-actions">
-              <button
-                aria-label="Save draft and preview"
-                disabled={busy || !p.items.length}
-                onClick={() => action(false, true)}
-              >
-                <Play size={18} />
-                Save draft and preview
-              </button>
-              {p.publishedAt && (
-                <button
-                  disabled={busy}
-                  onClick={() => onPreview(p.id, 'published')}
-                >
-                  <Play size={16} />
-                  Preview published
-                </button>
-              )}
+              <InsertMenu
+                label="Preview"
+                icon={<Play size={16} />}
+                disabled={busy || (!p.items.length && !p.publishedAt)}
+                items={[
+                  ...(p.items.length
+                    ? [
+                        {
+                          label: 'Save draft and preview',
+                          name: 'Save draft and preview',
+                          icon: <Play size={16} />,
+                          onSelect: () => void action(false, true),
+                        },
+                      ]
+                    : []),
+                  ...(p.publishedAt
+                    ? [
+                        {
+                          label: 'Preview published',
+                          name: 'Preview published',
+                          icon: <Play size={16} />,
+                          onSelect: () => onPreview(p.id, 'published'),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
               <button
                 disabled={busy || !p.name.trim()}
                 onClick={() => action()}
@@ -5524,7 +6021,7 @@ function PlaylistEditor({
                 onClick={() => action(true)}
               >
                 <Check size={17} />
-                Publish playlist
+                Publish<span className="publish-noun"> playlist</span>
               </button>
             </div>
           </>
@@ -5541,8 +6038,14 @@ function PlaylistEditor({
             </strong>
             <span>
               {p.publishedAt
-                ? `Last published ${new Date(p.publishedAt).toLocaleString()}. Save draft keeps playlist edits off screens until you publish.`
+                ? `Last published ${formatCentral(p.publishedAt)}. Save draft keeps playlist edits off screens until you publish.`
                 : 'Publish when ready, then assign this playlist to a screen.'}
+            </span>
+            <span className="publication-facts">
+              {formatRunTime(playlistDuration(p))} run time ·{' '}
+              {screenCount
+                ? `playing on ${screenCount} ${screenCount === 1 ? 'screen' : 'screens'}`
+                : 'not on any screen yet'}
             </span>
           </output>
           <label>
@@ -5563,7 +6066,7 @@ function PlaylistEditor({
                   setP({ ...p, managingGroupId: event.target.value || null })
                 }
               >
-                <option value="">Personal playlist</option>
+                <option value="">Personal (only you)</option>
                 {orderedTree(groups)
                   .filter(
                     ({ item }) =>
@@ -5637,8 +6140,12 @@ function PlaylistEditor({
               </p>
             </section>
           )}
-          <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-            <TabsList>
+          <Tabs
+            className="playlist-pane-tabs"
+            value={tab}
+            onValueChange={(v) => setTab(String(v))}
+          >
+            <TabsList variant="line">
               <TabsTrigger value="sequence">
                 Sequence ({p.items.length})
               </TabsTrigger>
@@ -5698,375 +6205,474 @@ function PlaylistEditor({
               </label>
             )}
           </div>
-          <div
-            className="sequence"
-            style={tab !== 'sequence' ? { display: 'none' } : undefined}
-          >
-            {p.items.length ? (
-              p.items.map((item, index) => {
-                const slide = slides.find((s) => s.id === item.slideId);
-                const availability = playlistItemStatus(item, scheduleNow);
-                const statusDate = availability.at
-                  ? new Date(availability.at)
-                  : null;
-                const statusLabel = item.skipped
-                  ? 'Skipped in this fork'
-                  : availability.state === 'active'
-                    ? 'Active'
-                    : availability.state === 'invalid'
-                      ? 'Check schedule'
-                      : `${availability.state === 'scheduled' ? 'Starts' : 'Deactivated'} ${statusDate!.toLocaleString(
-                          [],
-                          {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                            hour: 'numeric',
-                            minute: '2-digit',
-                          },
-                        )}`;
-                return (
-                  <div
-                    className={`sequence-row${item.skipped ? ' is-skipped' : ''}`}
-                    key={`${index}-${item.slideId}`}
-                  >
-                    <span className="sequence-number">
-                      {String(index + 1).padStart(2, '0')}
-                    </span>
-                    <div className="sequence-thumb">
-                      {slide && <SlideCanvas slide={slide} assets={assets} />}
-                    </div>
-                    <div className="sequence-details">
-                      <strong>{slide?.name || 'Missing slide'}</strong>
-                      {p.fork && (
-                        <span className="inherited-entry-label">
-                          {item.sourceEntryId ? 'From master' : 'Added locally'}
-                        </span>
-                      )}
-                      <span
-                        className={`sequence-status ${item.skipped ? 'skipped' : availability.state}`}
-                        title={statusDate?.toString()}
-                      >
-                        {item.skipped ? (
-                          <SkipForward size={13} aria-hidden="true" />
-                        ) : availability.state === 'active' ? (
-                          <CheckCircle2 size={13} aria-hidden="true" />
-                        ) : availability.state === 'scheduled' ? (
-                          <Clock size={13} aria-hidden="true" />
-                        ) : (
-                          <Circle size={13} aria-hidden="true" />
-                        )}
-                        <span>{statusLabel}</span>
+          {hasSchedule && (
+            <details className="playlist-schedule">
+              <summary>Schedule calendar</summary>
+              <ScheduleCalendar
+                now={scheduleNow}
+                rows={p.items
+                  .map((item, index) => ({ item, index }))
+                  .filter(
+                    ({ item }) =>
+                      item.scheduleEnabled !== false &&
+                      (item.startsAt || item.expiresAt),
+                  )
+                  .map(({ item, index }) => ({
+                    key: item.id || `${item.slideId}-${index}`,
+                    name: `${index + 1}. ${slides.find((s) => s.id === item.slideId)?.name || 'Slide'}`,
+                    startsAt: item.startsAt,
+                    expiresAt: item.expiresAt,
+                  }))}
+              />
+            </details>
+          )}
+          <div className="playlist-panes">
+            <div
+              className={`sequence${tab !== 'sequence' ? ' is-hidden-tab' : ''}${dropActive ? ' is-drop-target' : ''}`}
+              onDragOver={(event) => {
+                if (
+                  event.dataTransfer.types.includes(sequenceDragType) ||
+                  event.dataTransfer.types.includes(pickerDragType)
+                ) {
+                  event.preventDefault();
+                  setDropActive(true);
+                }
+              }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node))
+                  setDropActive(false);
+              }}
+              onDrop={(event) => {
+                setDropActive(false);
+                const slideId = event.dataTransfer.getData(pickerDragType);
+                const slide = slides.find((item) => item.id === slideId);
+                if (slide) {
+                  event.preventDefault();
+                  addSlide(slide);
+                }
+              }}
+            >
+              {p.items.length ? (
+                p.items.map((item, index) => {
+                  const slide = slides.find((s) => s.id === item.slideId);
+                  const availability = playlistItemStatus(item, scheduleNow);
+                  const statusDate = availability.at
+                    ? new Date(availability.at)
+                    : null;
+                  const statusLabel = item.skipped
+                    ? 'Skipped in this fork'
+                    : availability.state === 'active'
+                      ? 'Active'
+                      : availability.state === 'invalid'
+                        ? 'Check schedule'
+                        : `${availability.state === 'scheduled' ? 'Starts' : 'Deactivated'} ${statusDate!.toLocaleString(
+                            [],
+                            {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            },
+                          )}`;
+                  return (
+                    <div
+                      className={`sequence-row${item.skipped ? ' is-skipped' : ''}${dragIndex === index ? ' is-dragging' : ''}`}
+                      key={`${index}-${item.slideId}`}
+                      draggable
+                      onDragStart={(event) => {
+                        if (
+                          (event.target as HTMLElement).closest(
+                            'input, select, button, [role="switch"]',
+                          )
+                        ) {
+                          event.preventDefault();
+                          return;
+                        }
+                        event.dataTransfer.setData(
+                          sequenceDragType,
+                          String(index),
+                        );
+                        event.dataTransfer.effectAllowed = 'move';
+                        setDragIndex(index);
+                      }}
+                      onDragEnd={() => setDragIndex(null)}
+                      onDragOver={(event) => {
+                        if (event.dataTransfer.types.includes(sequenceDragType))
+                          event.preventDefault();
+                      }}
+                      onDrop={(event) => {
+                        const from = Number(
+                          event.dataTransfer.getData(sequenceDragType),
+                        );
+                        if (
+                          !event.dataTransfer.types.includes(sequenceDragType)
+                        )
+                          return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setDragIndex(null);
+                        setDropActive(false);
+                        moveTo(from, index);
+                      }}
+                    >
+                      <span className="sequence-grip" aria-hidden="true">
+                        <GripVertical size={16} />
                       </span>
-                    </div>
-                    <div className="sequence-controls">
-                      {p.fork && (
-                        <div className="sequence-toggle">
-                          <span>Skip</span>
+                      <span className="sequence-number">
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <div className="sequence-thumb">
+                        {slide && <SlideCanvas slide={slide} assets={assets} />}
+                      </div>
+                      <div className="sequence-details">
+                        <strong>{slide?.name || 'Missing slide'}</strong>
+                        {p.fork && (
+                          <span className="inherited-entry-label">
+                            {item.sourceEntryId
+                              ? 'From master'
+                              : 'Added locally'}
+                          </span>
+                        )}
+                        <span
+                          className={`sequence-status ${item.skipped ? 'skipped' : availability.state}`}
+                          title={statusDate?.toString()}
+                        >
+                          {item.skipped ? (
+                            <SkipForward size={13} aria-hidden="true" />
+                          ) : availability.state === 'active' ? (
+                            <CheckCircle2 size={13} aria-hidden="true" />
+                          ) : availability.state === 'scheduled' ? (
+                            <Clock size={13} aria-hidden="true" />
+                          ) : (
+                            <Circle size={13} aria-hidden="true" />
+                          )}
+                          <span>{statusLabel}</span>
+                        </span>
+                      </div>
+                      <div className="sequence-controls">
+                        {p.fork && (
+                          <div className="sequence-toggle">
+                            <span>Skip</span>
+                            <Switch
+                              id={`skip-${index}`}
+                              aria-label={`Skip slide ${index + 1}`}
+                              checked={!!item.skipped}
+                              onCheckedChange={(skipped) =>
+                                setP({
+                                  ...p,
+                                  items: p.items.map((entry, position) =>
+                                    position === index
+                                      ? { ...entry, skipped }
+                                      : entry,
+                                  ),
+                                })
+                              }
+                            />
+                          </div>
+                        )}
+                        <label
+                          className="sequence-toggle"
+                          htmlFor={`schedule-${index}`}
+                        >
+                          Schedule
                           <Switch
-                            id={`skip-${index}`}
-                            aria-label={`Skip slide ${index + 1}`}
-                            checked={!!item.skipped}
-                            onCheckedChange={(skipped) =>
+                            id={`schedule-${index}`}
+                            aria-label={`Schedule slide ${index + 1}`}
+                            disabled={!!item.sourceEntryId}
+                            checked={
+                              item.scheduleEnabled ??
+                              Boolean(item.startsAt || item.expiresAt)
+                            }
+                            onCheckedChange={(scheduleEnabled) =>
                               setP({
                                 ...p,
-                                items: p.items.map((entry, position) =>
-                                  position === index
-                                    ? { ...entry, skipped }
+                                items: p.items.map((entry, i) =>
+                                  i === index
+                                    ? { ...entry, scheduleEnabled }
                                     : entry,
                                 ),
                               })
                             }
                           />
+                        </label>
+                        <label className="duration-input">
+                          <input
+                            aria-label={`Duration for slide ${index + 1}`}
+                            type="number"
+                            min={2}
+                            max={3600}
+                            value={item.duration}
+                            onChange={(e) =>
+                              setP({
+                                ...p,
+                                items: p.items.map((v, i) =>
+                                  i === index
+                                    ? {
+                                        ...v,
+                                        ...(v.sourceEntryId
+                                          ? { durationOverride: true }
+                                          : {}),
+                                        duration: Math.max(
+                                          2,
+                                          Math.min(
+                                            3600,
+                                            Number(e.target.value),
+                                          ),
+                                        ),
+                                      }
+                                    : v,
+                                ),
+                              })
+                            }
+                          />
+                          <span>sec</span>
+                        </label>
+                        {item.sourceEntryId && item.durationOverride && (
+                          <IconButton
+                            label={`Reset duration for slide ${index + 1} to master`}
+                            onClick={() =>
+                              setP({
+                                ...p,
+                                items: p.items.map((entry, i) =>
+                                  i === index
+                                    ? {
+                                        ...entry,
+                                        durationOverride: false,
+                                        duration:
+                                          entry.masterDuration ||
+                                          entry.duration,
+                                      }
+                                    : entry,
+                                ),
+                              })
+                            }
+                          >
+                            <Undo2 size={16} />
+                          </IconButton>
+                        )}
+                        <div className="row-actions">
+                          <IconButton
+                            label={`Move slide ${index + 1} up`}
+                            disabled={!index}
+                            onClick={() => move(index, -1)}
+                          >
+                            <ArrowUp size={16} />
+                          </IconButton>
+                          <IconButton
+                            label={`Move slide ${index + 1} down`}
+                            disabled={index === p.items.length - 1}
+                            onClick={() => move(index, 1)}
+                          >
+                            <ArrowDown size={16} />
+                          </IconButton>
+                          <IconButton
+                            label={`Remove slide ${index + 1}`}
+                            disabled={!!item.sourceEntryId}
+                            onClick={() =>
+                              setP({
+                                ...p,
+                                items: p.items.filter((_, i) => i !== index),
+                              })
+                            }
+                          >
+                            <X size={16} />
+                          </IconButton>
+                        </div>
+                      </div>
+                      {(item.scheduleEnabled ??
+                        Boolean(item.startsAt || item.expiresAt)) && (
+                        <div className="sequence-schedule">
+                          {(['startsAt', 'expiresAt'] as const).map((field) => (
+                            <label key={field}>
+                              {field === 'startsAt'
+                                ? 'Starts at'
+                                : 'Expires at'}
+                              <input
+                                type="datetime-local"
+                                disabled={!!item.sourceEntryId}
+                                step="1"
+                                aria-label={`${field === 'startsAt' ? 'Starts at' : 'Expires at'} for slide ${index + 1}`}
+                                value={
+                                  item[field] ? localDateTime(item[field]) : ''
+                                }
+                                onChange={(e) => {
+                                  const value = e.target.value;
+                                  if (
+                                    value &&
+                                    !Number.isFinite(new Date(value).getTime())
+                                  )
+                                    return;
+                                  setP({
+                                    ...p,
+                                    items: p.items.map((entry, i) =>
+                                      i === index
+                                        ? {
+                                            ...entry,
+                                            [field]: value
+                                              ? new Date(value).toISOString()
+                                              : null,
+                                          }
+                                        : entry,
+                                    ),
+                                  });
+                                }}
+                              />
+                            </label>
+                          ))}
                         </div>
                       )}
-                      <label
-                        className="sequence-toggle"
-                        htmlFor={`schedule-${index}`}
-                      >
-                        Schedule
-                        <Switch
-                          id={`schedule-${index}`}
-                          aria-label={`Schedule slide ${index + 1}`}
-                          disabled={!!item.sourceEntryId}
-                          checked={
-                            item.scheduleEnabled ??
-                            Boolean(item.startsAt || item.expiresAt)
-                          }
-                          onCheckedChange={(scheduleEnabled) =>
-                            setP({
-                              ...p,
-                              items: p.items.map((entry, i) =>
-                                i === index
-                                  ? { ...entry, scheduleEnabled }
-                                  : entry,
-                              ),
-                            })
-                          }
-                        />
-                      </label>
-                      <label className="duration-input">
-                        <input
-                          aria-label={`Duration for slide ${index + 1}`}
-                          type="number"
-                          min={2}
-                          max={3600}
-                          value={item.duration}
-                          onChange={(e) =>
-                            setP({
-                              ...p,
-                              items: p.items.map((v, i) =>
-                                i === index
-                                  ? {
-                                      ...v,
-                                      ...(v.sourceEntryId
-                                        ? { durationOverride: true }
-                                        : {}),
-                                      duration: Math.max(
-                                        2,
-                                        Math.min(3600, Number(e.target.value)),
-                                      ),
-                                    }
-                                  : v,
-                              ),
-                            })
-                          }
-                        />
-                        <span>sec</span>
-                      </label>
-                      {item.sourceEntryId && item.durationOverride && (
-                        <IconButton
-                          label={`Reset duration for slide ${index + 1} to master`}
-                          onClick={() =>
-                            setP({
-                              ...p,
-                              items: p.items.map((entry, i) =>
-                                i === index
-                                  ? {
-                                      ...entry,
-                                      durationOverride: false,
-                                      duration:
-                                        entry.masterDuration || entry.duration,
-                                    }
-                                  : entry,
-                              ),
-                            })
-                          }
-                        >
-                          <Undo2 size={16} />
-                        </IconButton>
-                      )}
-                      <div className="row-actions">
-                        <IconButton
-                          label={`Move slide ${index + 1} up`}
-                          disabled={!index}
-                          onClick={() => move(index, -1)}
-                        >
-                          <ArrowUp size={16} />
-                        </IconButton>
-                        <IconButton
-                          label={`Move slide ${index + 1} down`}
-                          disabled={index === p.items.length - 1}
-                          onClick={() => move(index, 1)}
-                        >
-                          <ArrowDown size={16} />
-                        </IconButton>
-                        <IconButton
-                          label={`Remove slide ${index + 1}`}
-                          disabled={!!item.sourceEntryId}
-                          onClick={() =>
-                            setP({
-                              ...p,
-                              items: p.items.filter((_, i) => i !== index),
-                            })
-                          }
-                        >
-                          <X size={16} />
-                        </IconButton>
-                      </div>
                     </div>
-                    {(item.scheduleEnabled ??
-                      Boolean(item.startsAt || item.expiresAt)) && (
-                      <div className="sequence-schedule">
-                        {(['startsAt', 'expiresAt'] as const).map((field) => (
-                          <label key={field}>
-                            {field === 'startsAt' ? 'Starts at' : 'Expires at'}
-                            <input
-                              type="datetime-local"
-                              disabled={!!item.sourceEntryId}
-                              step="1"
-                              aria-label={`${field === 'startsAt' ? 'Starts at' : 'Expires at'} for slide ${index + 1}`}
-                              value={
-                                item[field] ? localDateTime(item[field]) : ''
-                              }
-                              onChange={(e) => {
-                                const value = e.target.value;
-                                if (
-                                  value &&
-                                  !Number.isFinite(new Date(value).getTime())
-                                )
-                                  return;
-                                setP({
-                                  ...p,
-                                  items: p.items.map((entry, i) =>
-                                    i === index
-                                      ? {
-                                          ...entry,
-                                          [field]: value
-                                            ? new Date(value).toISOString()
-                                            : null,
-                                        }
-                                      : entry,
-                                  ),
-                                });
-                              }}
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            ) : (
-              <div className="small-empty">
-                <ListVideo size={28} />
-                <p>No slides in this playlist.</p>
-                <button onClick={() => setTab('library')}>
-                  <Plus size={16} />
-                  Add slides
-                </button>
-              </div>
-            )}
-          </div>
-          <div
-            className="playlist-picker"
-            style={tab !== 'library' ? { display: 'none' } : undefined}
-          >
-            <LibraryFilters
-              filter={pickerFilter}
-              onChange={setPickerFilter}
-              groups={groups}
-              statuses={[]}
-              shown={pickerSlides.length}
-              total={slides.length}
-              noun="Slides"
-              additionalActive={Number(!!pickerFolder) + Number(!!pickerTag)}
-              onReset={() => {
-                setPickerFolder('');
-                setPickerTag('');
-              }}
-              filterControls={
-                <>
-                  <label>
-                    Folder
-                    <select
-                      aria-label="Picker folder"
-                      value={pickerFolder}
-                      onChange={(e) => setPickerFolder(e.target.value)}
-                    >
-                      <option value="">All folders</option>
-                      {pickerFolders.map((id) => (
-                        <option key={id} value={id || undefined}>
-                          {folders.find((folder) => folder.id === id)?.name ||
-                            'Unavailable folder'}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Tags
-                    <select
-                      aria-label="Picker tag"
-                      value={pickerTag}
-                      onChange={(e) => setPickerTag(e.target.value)}
-                    >
-                      <option value="">All tags</option>
-                      {[...new Set(slides.flatMap((s) => s.tags || []))]
-                        .sort()
-                        .map((tag) => (
-                          <option key={tag}>{tag}</option>
-                        ))}
-                    </select>
-                  </label>
-                </>
-              }
-            >
-              <label className="slide-sort-control">
-                Sort slides
-                <select
-                  aria-label="Picker sort"
-                  value={pickerSort}
-                  onChange={(e) => setPickerSort(e.target.value)}
-                >
-                  <option value="name">Name</option>
-                  <option value="updated">Recently updated</option>
-                </select>
-              </label>
-            </LibraryFilters>
-            <div className="add-slide-grid">
-              {pickerSlides.map((s) => {
-                const count = p.items.filter(
-                  (item) => item.slideId === s.id,
-                ).length;
-                return (
-                  <button
-                    key={s.id}
-                    data-slide-id={s.id}
-                    type="button"
-                    data-added={count > 0}
-                    aria-label={
-                      count ? `Add another copy of ${s.name}` : `Add ${s.name}`
-                    }
-                    aria-haspopup={count ? 'dialog' : undefined}
-                    onClick={() => addSlide(s)}
-                  >
-                    <SlideCanvas slide={s} assets={assets} />
-                    <span>
-                      <span className="add-slide-info">
-                        <strong>{s.name}</strong>
-                        <span
-                          className={`add-slide-status ${count ? 'added' : ''}`}
-                        >
-                          {count ? (
-                            <>
-                              <CheckCircle2 size={13} aria-hidden="true" />
-                              In playlist{count > 1 ? ` (${count})` : ''}
-                            </>
-                          ) : (
-                            'Not added'
-                          )}
-                        </span>
-                      </span>
-                      <Plus size={16} aria-hidden="true" />
-                    </span>
+                  );
+                })
+              ) : (
+                <div className="small-empty">
+                  <ListVideo size={28} />
+                  <p>No slides in this playlist.</p>
+                  <button onClick={() => setTab('library')}>
+                    <Plus size={16} />
+                    Add slides
                   </button>
-                );
-              })}
-              {!slides.length && <p>Create a slide first.</p>}
-              {!!slides.length && !pickerSlides.length && (
-                <p>No slides match. Clear filters or try another name.</p>
+                </div>
               )}
             </div>
+            <div
+              className={`playlist-picker${tab !== 'library' ? ' is-hidden-tab' : ''}`}
+            >
+              <LibraryFilters
+                filter={pickerFilter}
+                onChange={setPickerFilter}
+                groups={groups}
+                statuses={[]}
+                shown={pickerSlides.length}
+                total={slides.length}
+                noun="Slides"
+                additionalActive={Number(!!pickerFolder) + Number(!!pickerTag)}
+                onReset={() => {
+                  setPickerFolder('');
+                  setPickerTag('');
+                }}
+                filterControls={
+                  <>
+                    <label>
+                      Folder
+                      <select
+                        aria-label="Picker folder"
+                        value={pickerFolder}
+                        onChange={(e) => setPickerFolder(e.target.value)}
+                      >
+                        <option value="">All folders</option>
+                        {pickerFolders.map((id) => (
+                          <option key={id} value={id || undefined}>
+                            {folders.find((folder) => folder.id === id)?.name ||
+                              'Unavailable folder'}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Tags
+                      <select
+                        aria-label="Picker tag"
+                        value={pickerTag}
+                        onChange={(e) => setPickerTag(e.target.value)}
+                      >
+                        <option value="">All tags</option>
+                        {[...new Set(slides.flatMap((s) => s.tags || []))]
+                          .sort()
+                          .map((tag) => (
+                            <option key={tag}>{tag}</option>
+                          ))}
+                      </select>
+                    </label>
+                  </>
+                }
+              >
+                <label className="slide-sort-control">
+                  Sort slides
+                  <select
+                    aria-label="Picker sort"
+                    value={pickerSort}
+                    onChange={(e) => setPickerSort(e.target.value)}
+                  >
+                    <option value="name">Name</option>
+                    <option value="updated">Recently updated</option>
+                  </select>
+                </label>
+              </LibraryFilters>
+              <div className="add-slide-grid">
+                {pickerSlides.map((s) => {
+                  const count = p.items.filter(
+                    (item) => item.slideId === s.id,
+                  ).length;
+                  return (
+                    <button
+                      key={s.id}
+                      data-slide-id={s.id}
+                      type="button"
+                      data-added={count > 0}
+                      aria-label={
+                        count
+                          ? `Add another copy of ${s.name}`
+                          : `Add ${s.name}`
+                      }
+                      aria-haspopup={count ? 'dialog' : undefined}
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData(pickerDragType, s.id);
+                        event.dataTransfer.effectAllowed = 'copy';
+                      }}
+                      onClick={() => addSlide(s)}
+                    >
+                      <SlideCanvas slide={s} assets={assets} />
+                      <span>
+                        <span className="add-slide-info">
+                          <strong>{s.name}</strong>
+                          <span
+                            className={`add-slide-status ${count ? 'added' : ''}`}
+                          >
+                            {count ? (
+                              <>
+                                <CheckCircle2 size={13} aria-hidden="true" />
+                                In playlist{count > 1 ? ` (${count})` : ''}
+                              </>
+                            ) : (
+                              'Not added'
+                            )}
+                          </span>
+                        </span>
+                        <Plus size={16} aria-hidden="true" />
+                      </span>
+                    </button>
+                  );
+                })}
+                {!slides.length && <p>Create a slide first.</p>}
+                {!!slides.length && !pickerSlides.length && (
+                  <p>No slides match. Clear filters or try another name.</p>
+                )}
+              </div>
+            </div>
           </div>
-          <div className="playlist-total">
-            <span>
-              {p.items.filter((item) => !item.skipped).length} slides
-              {p.items.some((item) => item.skipped)
-                ? ` · ${p.items.filter((item) => item.skipped).length} skipped`
-                : ''}
-            </span>
-            <strong>
-              {activeDuration} seconds playing now · {playlistDuration(p)}{' '}
-              seconds across all entries
-            </strong>
-            {hasSchedule && (
+          {p.items.length > 0 && (
+            <div className="playlist-total">
               <span>
-                Schedule times use {scheduleTimezone}. Inactive entries are
-                excluded from the current loop.
+                {p.items.filter((item) => !item.skipped).length} slides
+                {p.items.some((item) => item.skipped)
+                  ? ` · ${p.items.filter((item) => item.skipped).length} skipped`
+                  : ''}
               </span>
-            )}
-          </div>
+              <strong>
+                {activeDuration} seconds playing now · {playlistDuration(p)}{' '}
+                seconds across all entries
+              </strong>
+              {hasSchedule && (
+                <span>
+                  Schedule times use {scheduleTimezone}. Inactive entries are
+                  excluded from the current loop.
+                </span>
+              )}
+            </div>
+          )}
           {p.items.length > 0 && p.items.every((item) => item.skipped) && (
             <p className="field-help">
               Turn off Skip for at least one slide before publishing.

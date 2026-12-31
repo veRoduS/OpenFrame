@@ -66,14 +66,11 @@ try {
     0,
   );
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
-  await page.getByLabel('Search slides', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'New slide', exact: true }).waitFor();
   await page.getByRole('button', { name: 'New slide', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Edit slide', exact: true });
   await editor.getByLabel('Slide name').fill('Generated starter');
-  assert.equal(
-    await editor.locator('.caption-button span').first().innerText(),
-    'Text',
-  );
+  await editor.getByRole('button', { name: 'Text box', exact: true }).waitFor();
   await editor.getByRole('button', { name: 'Save slide', exact: true }).click();
   await editor
     .getByRole('button', { name: 'Back to slides', exact: true })
@@ -93,7 +90,7 @@ try {
     exact: true,
   });
   await playlistEditor
-    .getByRole('button', { name: 'Save draft and preview', exact: true })
+    .getByRole('button', { name: 'Preview', exact: true })
     .waitFor();
   await playlistEditor
     .getByLabel('Playlist name', { exact: true })
@@ -108,7 +105,10 @@ try {
     response.url().includes(`/api/preview/${playlist.id}?version=published`),
   );
   await playlistEditor
-    .getByRole('button', { name: 'Preview published', exact: true })
+    .getByRole('button', { name: 'Preview', exact: true })
+    .click();
+  await page
+    .getByRole('menuitem', { name: 'Preview published', exact: true })
     .click();
   const preview = page.getByRole('dialog', {
     name: 'Published playlist preview',
@@ -127,6 +127,16 @@ try {
   await preview.getByRole('button', { name: 'Close', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 600 });
   const footer = playlistEditor.locator('.modal-footer');
+  // The dialog re-fits after the resize; wait for layout to settle.
+  await page
+    .waitForFunction(
+      () =>
+        document.querySelector('.modal-footer').getBoundingClientRect()
+          .bottom <= 600,
+      null,
+      { timeout: 3000 },
+    )
+    .catch(() => {});
   assert.ok(
     (await footer.boundingBox()).y + (await footer.boundingBox()).height <= 600,
   );
@@ -174,11 +184,9 @@ try {
   await page
     .getByRole('button', { name: 'Edit Generated starter', exact: true })
     .click();
+  await editor.getByText(/^Live on 1 playlist/).waitFor();
   await editor
-    .getByText('Saving updates published content.', { exact: true })
-    .waitFor();
-  await editor
-    .getByRole('button', { name: 'Save and update screens', exact: true })
+    .getByRole('button', { name: 'Save slide', exact: true })
     .waitFor();
   for (let i = 0; i < 20; i++) {
     await page.keyboard.press('Tab');

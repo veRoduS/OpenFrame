@@ -407,6 +407,11 @@ try {
       const site = filters.getByLabel(`Filter ${noun.toLowerCase()} by site`, {
         exact: true,
       });
+      // On phones the Site filter sits inside the Filters panel.
+      if (width < 768) {
+        assert.equal(await site.isVisible(), false);
+        await filters.locator('.library-filter-toggle').click();
+      }
       await site.selectOption(northSite.id);
       await filters
         .getByRole('status')

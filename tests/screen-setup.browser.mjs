@@ -186,7 +186,9 @@ try {
   await page.screenshot({
     path: path.join(root, 'work/screen-setup-screens-320.png'),
   });
-  await page.getByRole('button', { name: 'Screen setup', exact: true }).click();
+  // On phones, Screen setup sits under More.
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Open screen setup' }).click();
   await dialog
     .getByRole('button', { name: 'Advanced setup: VPN and network management' })
     .click();
@@ -292,7 +294,7 @@ try {
   await page.reload();
   await page.getByText('Screens', { exact: true }).first().click();
   await page
-    .getByText(/^Last heartbeat:/)
+    .getByText(/^(Last seen|Never connected)/)
     .first()
     .waitFor();
   const recoveryRow = page

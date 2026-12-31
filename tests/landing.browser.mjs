@@ -64,8 +64,9 @@ try {
   await page.getByLabel('Username', { exact: true }).fill(credentials.username);
   await page.getByLabel('Password', { exact: true }).fill(credentials.password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.getByRole('button', { name: 'New slide', exact: true }).waitFor();
-  assert.equal(new URL(page.url()).pathname, '/dashboard');
+  // Signing in lands on Home; /dashboard itself still opens Slides.
+  await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/dashboard/home');
   for (const route of ['/dashboard', '/login', '/app']) {
     await page.goto(base + route);
     await page

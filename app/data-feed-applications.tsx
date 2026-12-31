@@ -1,10 +1,9 @@
 import { KeyExpiryFields, KeyExpiryEditor } from './api-key-expiry';
-import { SiteHistory } from './site-history';
+import { formatCentral, formatCentralDate } from './central-time';
 import { useEffect, useState } from 'react';
 import { Copy, KeyRound, Plus } from 'lucide-react';
 import { api, type Library } from './types';
 import { orderedTree, indentedName } from './hierarchy';
-import { suggestedSiteGroup } from './site-groups';
 import { Button } from './components/ui/button';
 import {
   Dialog,
@@ -58,10 +57,6 @@ export function DataFeedApplications({
   const [secretCentral, setSecretCentral] = useState(false);
   const [secretSites, setSecretSites] = useState<string[]>([]);
   const [legacySiteId, setLegacySiteId] = useState('');
-  const [siteNumber, setSiteNumber] = useState('');
-  const [siteName, setSiteName] = useState('');
-  const [siteAccessGroup, setSiteAccessGroup] = useState('');
-  const [siteAccessGroupChosen, setSiteAccessGroupChosen] = useState(false);
   const [applications, setApplications] = useState<Application[]>([]);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
@@ -93,9 +88,13 @@ export function DataFeedApplications({
       if (active) timer = setTimeout(poll, 15000);
     }
     void poll();
+    const onSites = () =>
+      void api<Site[]>('/api/sites').then((list) => active && setSites(list));
+    window.addEventListener('openframe:sites-changed', onSites);
     return () => {
       active = false;
       clearTimeout(timer);
+      window.removeEventListener('openframe:sites-changed', onSites);
     };
   }, []);
   async function reload() {
@@ -143,139 +142,6 @@ export function DataFeedApplications({
       className="data-feed-applications"
       aria-labelledby="data-feed-applications-heading"
     >
-      <details>
-        <summary>Sites ({sites.length})</summary>
-        <p className="muted">
-          Create a location, then select it when issuing an application key.
-          Existing unassigned keys keep their original feeds.
-        </p>
-        <p className="muted">
-          Choose an access group to let its members and subgroups approve new
-          screens requesting this site. Without a group, approval requires an
-          administrator.
-        </p>
-        {sites.map((site) => (
-          <div className="data-feed-token site-settings-row" key={site.id}>
-            <span>
-              {site.siteNumber} · {site.name}
-              {site.archivedAt ? ' · Archived' : ''}
-            </span>
-            <label>
-              Access group
-              <select
-                aria-label={`Access group for site ${site.siteNumber}`}
-                value={site.accessGroupId || ''}
-                disabled={busy}
-                onChange={(event) =>
-                  void run(async () => {
-                    await api(`/api/sites/${site.id}`, 'PATCH', {
-                      accessGroupId: event.target.value || null,
-                    });
-                    setSites(await api<Site[]>('/api/sites'));
-                  })
-                }
-              >
-                <option value="">Resource sharing only</option>
-                {groups.map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  await api(`/api/sites/${site.id}`, 'PATCH', {
-                    archived: !site.archivedAt,
-                  });
-                  setSites(await api<Site[]>('/api/sites'));
-                })
-              }
-            >
-              {site.archivedAt ? 'Restore' : 'Archive'}
-            </button>
-          </div>
-        ))}
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(async () => {
-              const site = await api<Site>('/api/sites', 'POST', {
-                siteNumber,
-                name: siteName,
-                accessGroupId: siteAccessGroup || null,
-              });
-              setSites(await api<Site[]>('/api/sites'));
-              setSiteId(site.id);
-              setSiteNumber('');
-              setSiteName('');
-              setSiteAccessGroup('');
-              setSiteAccessGroupChosen(false);
-            });
-          }}
-        >
-          <fieldset disabled={busy}>
-            <label>
-              Site number
-              <input
-                value={siteNumber}
-                onChange={(event) => {
-                  setSiteNumber(event.target.value);
-                  if (!siteAccessGroupChosen)
-                    setSiteAccessGroup(
-                      suggestedSiteGroup(event.target.value, groups)?.id || '',
-                    );
-                }}
-                pattern="[0-9]{1,20}"
-                maxLength={20}
-                required
-                placeholder="001"
-              />
-            </label>
-            <label>
-              Site name
-              <input
-                value={siteName}
-                onChange={(event) => setSiteName(event.target.value)}
-                maxLength={100}
-                required
-              />
-            </label>
-            <label>
-              Access group
-              <select
-                aria-label="New site access group"
-                value={siteAccessGroup}
-                onChange={(event) => {
-                  setSiteAccessGroup(event.target.value);
-                  setSiteAccessGroupChosen(true);
-                }}
-              >
-                <option value="">Resource sharing only</option>
-                {groups.map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {!siteAccessGroupChosen && siteAccessGroup && (
-              <p className="muted">
-                Suggested because the group name includes this site number.
-              </p>
-            )}
-            <p className="muted">
-              An access group requires membership in that group or its
-              descendants as well as resource access. Administrators retain
-              access.
-            </p>
-            <Button type="submit">Create site</Button>
-          </fieldset>
-        </form>
-      </details>
-      <SiteHistory sites={sites} />
       <div className="data-feed-toolbar">
         <div>
           <h3 id="data-feed-applications-heading">Application API keys</h3>
@@ -455,9 +321,9 @@ export function DataFeedApplications({
                       ? 'Revoked'
                       : key.expiresAt === null
                         ? 'Never expires'
-                        : `Expires ${new Date(key.expiresAt).toLocaleDateString()}`}
+                        : `Expires ${formatCentralDate(key.expiresAt)}`}
                     {key.lastUsedAt
-                      ? ` · Last used ${new Date(key.lastUsedAt).toLocaleString()}`
+                      ? ` · Last used ${formatCentral(key.lastUsedAt)}`
                       : ' · Not used yet'}
                   </small>
                 </div>

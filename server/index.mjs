@@ -10,7 +10,7 @@ if (initialAdmin) {
   console.log(`Username: ${initialAdmin.username}`);
   console.log(`Initial password: ${initialAdmin.password}`);
   console.log(
-    'Store this password securely. Change it under Users & Groups > My password. It will not be printed again.',
+    'Store this password securely. Change it under My account (select your name in the sidebar). It will not be printed again.',
   );
 }
 app.use('/player', express.static(path.join(project, 'player/web')));

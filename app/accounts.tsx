@@ -229,6 +229,7 @@ export function Accounts({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState<'user' | 'group' | null>(null);
   const [credentials, setCredentials] = useState<{
     name: string;
     username: string;
@@ -313,7 +314,6 @@ export function Accounts({
         {[
           ['groups', 'Groups', Users],
           ...(isAdmin ? [['users', 'Users', UserRound]] : []),
-          ['password', 'My password', KeyRound],
         ].map(([id, title, Icon]) => {
           const Glyph = Icon as typeof Users;
           return (
@@ -330,52 +330,85 @@ export function Accounts({
         </div>
       )}
       {notice && <output className="account-notice">{notice}</output>}
-      <TabsContent value="password">
-        <PasswordSettings user={user} />
-      </TabsContent>
       {isAdmin && (
         <TabsContent value="users">
           <section className="account-section">
-            <h2>Users</h2>
-            <form
-              className="account-inline-form"
-              onSubmit={(e) => {
-                const form = e.currentTarget;
-                const data = fields(e);
-                void run(async () => {
-                  const result = await api<{ user: User; password: string }>(
-                    '/api/users',
-                    'POST',
-                    data,
-                  );
-                  setCredentials({
-                    name: result.user.name,
-                    username: result.user.username,
-                    password: result.password,
-                  });
-                  form.reset();
-                  await reload();
-                });
-              }}
-            >
-              <label>
-                Full name
-                <input name="name" required maxLength={100} />
-              </label>
-              <label>
-                Username
-                <input
-                  name="username"
-                  required
-                  pattern="[a-z0-9][a-z0-9._\-]{2,63}"
-                  autoComplete="off"
-                />
-              </label>
-              <button className="primary" disabled={busy}>
+            <div className="account-section-heading">
+              <h2>Users</h2>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setAdding('user')}
+              >
                 <Plus size={16} />
-                Add user
+                New user
               </button>
-            </form>
+            </div>
+            <Dialog
+              open={adding === 'user'}
+              onOpenChange={(open) => !busy && setAdding(open ? 'user' : null)}
+            >
+              <DialogContent className="of-modal">
+                <DialogTitle>New user</DialogTitle>
+                <DialogDescription>
+                  They get a one-time password to sign in with and choose their
+                  own afterwards.
+                </DialogDescription>
+                <form
+                  className="account-dialog-form"
+                  onSubmit={(e) => {
+                    const form = e.currentTarget;
+                    const data = fields(e);
+                    void run(async () => {
+                      const result = await api<{
+                        user: User;
+                        password: string;
+                      }>('/api/users', 'POST', data);
+                      setCredentials({
+                        name: result.user.name,
+                        username: result.user.username,
+                        password: result.password,
+                      });
+                      form.reset();
+                      setAdding(null);
+                      await reload();
+                    });
+                  }}
+                >
+                  <label>
+                    Full name
+                    <input name="name" required maxLength={100} />
+                  </label>
+                  <label>
+                    Username
+                    <input
+                      name="username"
+                      required
+                      pattern="[a-z0-9][a-z0-9._\-]{2,63}"
+                      autoComplete="off"
+                    />
+                  </label>
+                  <button className="primary" disabled={busy}>
+                    <Plus size={16} />
+                    Add user
+                  </button>
+                </form>
+                {error && (
+                  <p className="inline-error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </DialogContent>
+            </Dialog>
+            {!users.length && (
+              <div className="account-empty">
+                <strong>No other people yet</strong>
+                <p className="muted">
+                  Choose New user to give someone their own sign-in. The
+                  built-in administrator account is not listed here.
+                </p>
+              </div>
+            )}
             <div className="account-list">
               {users.map((item) => (
                 <div className="account-row" key={item.id}>
@@ -467,53 +500,85 @@ export function Accounts({
             </div>
           )}
 
-          <div className="account-group-forms">
-            {isAdmin && (
-              <form
-                className="account-inline-form"
-                onSubmit={(e) => {
-                  const form = e.currentTarget;
-                  const data = fields(e);
-                  void run(async () => {
-                    const created = await api<Group>('/api/groups', 'POST', {
-                      name: data.name,
-                      parentId: data.parentId || null,
-                    });
-                    form.reset();
-                    await reload();
-                    setExpandedGroup(created.id);
-                  });
-                }}
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                className="primary account-new-group"
+                onClick={() => setAdding('group')}
               >
-                <label>
-                  New group
-                  <input
-                    name="name"
-                    required
-                    maxLength={100}
-                    placeholder="Group name"
-                  />
-                </label>
-                <label>
-                  Group location
-                  <select name="parentId" defaultValue="">
-                    <option value="">Top level</option>
-                    {orderedGroups
-                      .filter(({ group }) => group.canManage)
-                      .map(({ group, depth }) => (
-                        <option key={group.id} value={group.id}>
-                          {indentedName(group.name, depth)}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <button disabled={busy}>
-                  <Plus size={16} />
-                  Create group
-                </button>
-              </form>
-            )}
-          </div>
+                <Plus size={16} />
+                New group
+              </button>
+              <Dialog
+                open={adding === 'group'}
+                onOpenChange={(open) =>
+                  !busy && setAdding(open ? 'group' : null)
+                }
+              >
+                <DialogContent className="of-modal">
+                  <DialogTitle>New group</DialogTitle>
+                  <DialogDescription>
+                    Groups organize people and content. Put a group inside
+                    another to inherit its access.
+                  </DialogDescription>
+                  <form
+                    className="account-dialog-form"
+                    onSubmit={(e) => {
+                      const form = e.currentTarget;
+                      const data = fields(e);
+                      void run(async () => {
+                        const created = await api<Group>(
+                          '/api/groups',
+                          'POST',
+                          {
+                            name: data.name,
+                            parentId: data.parentId || null,
+                          },
+                        );
+                        form.reset();
+                        setAdding(null);
+                        await reload();
+                        setExpandedGroup(created.id);
+                      });
+                    }}
+                  >
+                    <label>
+                      Group name
+                      <input
+                        name="name"
+                        required
+                        maxLength={100}
+                        placeholder="Group name"
+                      />
+                    </label>
+                    <label>
+                      Group location
+                      <select name="parentId" defaultValue="">
+                        <option value="">Top level</option>
+                        {orderedGroups
+                          .filter(({ group }) => group.canManage)
+                          .map(({ group, depth }) => (
+                            <option key={group.id} value={group.id}>
+                              {indentedName(group.name, depth)}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <button disabled={busy}>
+                      <Plus size={16} />
+                      Create group
+                    </button>
+                  </form>
+                  {error && (
+                    <p className="inline-error" role="alert">
+                      {error}
+                    </p>
+                  )}
+                </DialogContent>
+              </Dialog>
+            </>
+          )}
           {!groups.length && <p className="account-empty">No groups yet.</p>}
           <div className="group-tree">
             {orderedGroups.map(

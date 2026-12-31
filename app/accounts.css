@@ -329,3 +329,12 @@
     min-height: 44px;
   }
 }
+.account-empty {
+  display: grid;
+  gap: 4px;
+  padding: 28px 20px;
+  margin-top: 16px;
+  border: 1px dashed #cfd8d2;
+  border-radius: 8px;
+  text-align: center;
+}

@@ -61,7 +61,7 @@ Errors return `{"code":"...","error":"..."}`. Correct **400** invalid JSON/names
 
 Keys only allow ingestion, not reading snapshots or managing OpenFrame. Rotate keys within the same application/site to preserve feed IDs. Revocation stops writes and retains saved values and slide bindings. Existing feed-specific keys still work with their original complete-snapshot `PUT` format. See the [full API guide](data-feeds-api.md) and [OpenAPI contract](../server/data-feeds.openapi.json) for details.
 
-**Site-bound keys:** create sites in **Settings → Data feeds → Sites**, then select
+**Site-bound keys:** create sites in **Settings → Sites**, then select
 one when generating a key. The same application/source name creates independent
 feeds at different sites. Existing unassigned keys keep their original feeds.
 See [initial site support and rollout limits](data-feeds-api.md#sites-initial-storage-support)

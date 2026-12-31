@@ -2,6 +2,26 @@
 
 Versions follow the project's [milestone policy](docs/releases.md), not feature-based SemVer increments. Entries are local development history unless identified by a published Git tag/release. No historical release dates or GitHub publications are implied.
 
+## [0.38.0] - 2026-12-31
+
+- Production-ready web app: Home overview, unified libraries, reworked Screens, Settings and editors, search, templates, restyled sign-in
+
+## [0.37.5] - 2026-12-30
+
+- Web app: Home overview, Screens and Settings rework, simpler editors, search, templates, media drop-to-upload, screens by site, schedule calendar, restyled sign-in
+
+## [0.37.4] - 2026-12-30
+
+- Unify Slides, Playlists and Media item actions, metadata, selection and sorting
+
+## [0.37.3] - 2026-12-30
+
+- Keep new layers clear of existing ones, style the audit table, explain the empty Users list, align action wording, show last-seen times, and remove the footer slogan and desktop breadcrumb
+
+## [0.37.2] - 2026-12-30
+
+- Use the brand fonts in the app, restyle dropdowns, color-code status badges, add toast messages, and show every timestamp in US Central time
+
 ## [0.37.1] - 2026-12-30
 
 - Update Vite to 8.1.7 for the development server security advisory

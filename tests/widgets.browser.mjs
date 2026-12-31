@@ -82,8 +82,9 @@ try {
   await page
     .getByRole('button', { name: 'Edit Widget checks', exact: true })
     .click();
+  await page.getByRole('button', { name: 'Shape', exact: true }).click();
   await page
-    .getByRole('button', { name: 'Add rectangle', exact: true })
+    .getByRole('menuitem', { name: 'Add rectangle', exact: true })
     .click();
   await page.getByLabel('Corner radius', { exact: true }).fill('32');
   await page.getByLabel('Outline width', { exact: true }).fill('8');
@@ -96,14 +97,15 @@ try {
       .getAttribute('rx'),
     '32',
   );
-  await page.getByRole('button', { name: 'Add circle', exact: true }).click();
+  await page.getByRole('button', { name: 'Shape', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Add circle', exact: true }).click();
   assert.equal(
     await page.locator('.canvas-holder [data-shape="circle"] circle').count(),
     1,
   );
-  await page.getByText('More widgets & tools', { exact: true }).click();
+  await page.getByRole('button', { name: 'Widgets', exact: true }).click();
   await page
-    .getByRole('button', { name: 'Add weather widget', exact: true })
+    .getByRole('menuitem', { name: 'Add weather widget', exact: true })
     .click();
   await page.getByLabel('Latitude', { exact: true }).fill('41.8781');
   await page.getByLabel('Longitude', { exact: true }).fill('-87.6298');
@@ -130,8 +132,9 @@ try {
   await page.getByLabel('Layer height', { exact: true }).fill('45');
   assert.ok(await fits('.canvas-holder [aria-label="Select weather layer"]'));
   await page.getByLabel('Layer height', { exact: true }).fill('80');
+  await page.getByRole('button', { name: 'Widgets', exact: true }).click();
   await page
-    .getByRole('button', { name: 'Add stock tracker', exact: true })
+    .getByRole('menuitem', { name: 'Add stock tracker', exact: true })
     .click();
   await page.getByLabel('Layer x', { exact: true }).fill('55');
   await page.getByLabel('Stock symbols', { exact: true }).fill('WMT, AAPL');

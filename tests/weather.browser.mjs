@@ -121,8 +121,9 @@ try {
   await page.getByRole('button', { name: 'New slide', exact: true }).click();
   await page.locator('.layer-list button').first().click();
   await page.getByRole('button', { name: 'Delete layer', exact: true }).click();
+  await page.getByRole('button', { name: 'Widgets', exact: true }).click();
   await page
-    .getByRole('button', { name: 'Add forecast card', exact: true })
+    .getByRole('menuitem', { name: 'Add forecast card', exact: true })
     .click();
   assert.equal(
     await page.getByLabel('Weather layout', { exact: true }).inputValue(),
@@ -296,8 +297,8 @@ try {
     .locator('.canvas-holder')
     .getByText(/Current weather/)
     .waitFor();
-  await page.route('**/api/slides/*', (route) =>
-    route.request().method() === 'PUT'
+  await page.route('**/api/slides**', (route) =>
+    ['PUT', 'POST'].includes(route.request().method())
       ? route.fulfill({
           status: 503,
           json: { error: 'Please try saving again.' },
@@ -314,7 +315,7 @@ try {
     saveErrorBounds.y > 0 && saveErrorBounds.y + saveErrorBounds.height < 900,
     'save failures remain visible above the mobile inspector',
   );
-  await page.unroute('**/api/slides/*');
+  await page.unroute('**/api/slides**');
   await page.getByRole('button', { name: 'Save slide', exact: true }).click();
   await page.getByText('All changes saved', { exact: true }).waitFor();
   const library = await (

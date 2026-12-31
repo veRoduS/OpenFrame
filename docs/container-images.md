@@ -33,7 +33,7 @@ docker compose pull
 docker compose up -d
 ```
 
-On PowerShell use `Copy-Item .env.example .env`. Read the unique initial password with `docker compose logs openframe`. Open http://localhost:3100 or the server's LAN address, sign in as `admin`, and change the password under **Users & Groups > My password**. Keep the directory/project name stable so subsequent upgrades reuse the same named data volume and accounts.
+On PowerShell use `Copy-Item .env.example .env`. Read the unique initial password with `docker compose logs openframe`. Open http://localhost:3100 or the server's LAN address, sign in as `admin`, and change the password under **My account** (select your name at the bottom of the sidebar). Keep the directory/project name stable so subsequent upgrades reuse the same named data volume and accounts.
 
 From a full repository checkout instead of an artifact, set `OPENFRAME_IMAGE` in `.env` to `ghcr.io/verodus/openframe:latest` to follow the latest successfully published milestone, or use a fixed version such as `ghcr.io/verodus/openframe:0.6.0` (preferably its published `@sha256:...` digest) to keep deployments reproducible, then run:
 
@@ -76,7 +76,7 @@ The frontend is built on the builder's native platform; production dependencies,
 
 The action uses its repository-scoped `GITHUB_TOKEN` for `packages: write`; no personal token is needed in workflow secrets. Other jobs remain read-only. It verifies both platform entries in the registry manifest and creates a digest-pinned Compose artifact from an allowlist of public files. Published version tags are not intentionally overwritten; only the `latest` alias moves forward when a new approved milestone succeeds. If publishing succeeded but artifact upload failed, recover the existing digest rather than replacing the versioned image. Artifacts expire after 90 days; maintainers can attach the reviewed bundle to a manual GitHub Release for longer retention.
 
-Source commits, Git tags, image publication, and deployment are separate operations. Routine local work still receives patch bumps without pushing. The owner approves minor milestones and explicitly requests major releases. This workflow never commits code or updates installed servers/players. The owner-approved 0.16.0, 0.17.0, 0.25.0, 0.30.0, 0.32.0, 0.33.0, 0.34.0, 0.35.0, 0.36.0, and 0.37.0 milestones are allowlisted to create a latest GitHub Release with reviewed notes and the digest-pinned Compose bundle after image verification; other milestones require separate release publication approval.
+Source commits, Git tags, image publication, and deployment are separate operations. Routine local work still receives patch bumps without pushing. The owner approves minor milestones and explicitly requests major releases. This workflow never commits code or updates installed servers/players. The owner-approved 0.16.0, 0.17.0, 0.25.0, 0.30.0, 0.32.0, 0.33.0, 0.34.0, 0.35.0, 0.36.0, 0.37.0, and 0.38.0 milestones are allowlisted to create a latest GitHub Release with reviewed notes and the digest-pinned Compose bundle after image verification; other milestones require separate release publication approval.
 
 ## Upgrade and rollback
 

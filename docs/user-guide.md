@@ -7,10 +7,12 @@ The playlist's Add slides tab supports search, folder/tag filters, and name/rece
 1. Create a slide. New slides have a white background; change it with the Background color swatch in the editor header. Add text, images, a clock, a count-up/countdown widget, or [NWS weather](weather.md). Weather supports US ZIP lookup, current observations or a six-hour forecast, and offline weather icons. Choose **Forecast card** for full-width hourly rows that fill an existing card; this layout needs player **0.15.5+**. Matching locations share server requests and cached player snapshots; no API key is needed.
 2. Drag layers on the canvas or resize photos with the four corner handles. Proportions stay locked unless disabled in Properties. Select a text box to drag the square handle at its bottom-right corner and change its width and height (with Auto fit on, the text scales to the new box). The Text toolbar groups font, size, Auto fit, Bold/Italic/Underline, text color (the A swatch), line spacing and left/center/right alignment icons, and Properties offers top/middle/bottom alignment. With Image fit set to Fill, choose Adjust crop to drag the photo inside its frame. Zoom and horizontal/vertical sliders adjust the crop without changing the source file. Reset crop restores the centered, unzoomed view. Save the slide.
 3. Create a playlist, add slides, choose durations, and reorder them with the arrows. Choose Cut, Fade, Slide left, or Slide right under Transition; animated transitions have an adjustable duration.
-4. Publish the playlist. Publishing stores its order, timing, schedule, and transition. **Save draft** keeps playlist edits off screens; **Save draft and preview** saves before opening a draft preview. **Preview published** opens the version sent to screens. The library distinguishes Draft, Published, and Unpublished changes and shows the last publication time. Saving an included slide updates its published content automatically; the editor lists affected visible playlists/screens and changes its button to **Save and update screens**. Playlist order, timing, and settings still require republishing.
+4. Publish the playlist. Publishing stores its order, timing, schedule, and transition. The editor footer has three buttons: **Preview** (choose **Save draft and preview** or **Preview published**), **Save draft**, which keeps playlist edits off screens, and **Publish playlist**. The header shows the total run time and how many screens play the playlist. Drag a slide row by its handle to reorder it (the arrow buttons still work for keyboard use). On wide screens the sequence and the slide library sit side by side; drag a slide from the library onto the sequence, or click it, to add it. The library distinguishes Draft, Published, and Unpublished changes and shows the last publication time. Saving an included slide updates its published content automatically; the editor shows a **Live on N playlists** note beside the slide name (hover it for the affected playlists and screens) and keeps one **Save** button. Playlist order, timing, and settings still require republishing.
 5. Pair a player using its displayed code, then assign the published playlist in Screens.
 
-Screens stay ordered by name (with numeric names sorted naturally) as heartbeats arrive. Choose **Row view** or **Grid view**; the choice is remembered in this browser. Screens supports naming, assignment, last-seen status, rotation, a black display, refresh, restart, and credential revocation. Open **Details** for player IDs, version, playlist revision, and playback diagnostics. Recovery Wi-Fi controls appear only after a capable player reports its recovery-service status; Android players do not report that capability. Closing Details hides revealed recovery credentials. Changes normally reach a connected player within 15 seconds, plus download time. Online status means a recent agent heartbeat, not proof that a physical monitor is working.
+After you sign in, **Home** shows how many screens are connected, offline, or awaiting approval (click a count to open Screens filtered to it), a **Needs attention** list (screens to approve, offline screens, screens without a playlist, playlists with unpublished changes or paused fork syncs), recent slide and playlist changes, and what each screen is playing. `/dashboard` itself still opens Slides, so existing bookmarks keep working.
+
+Screens awaiting approval are pinned to the top with an **Approve** button; the rest stay ordered by name (with numeric names sorted naturally) as heartbeats arrive. The Connected, Offline and Awaiting approval cards above the list filter it; click the active card again to show every screen. Each screen is one compact row with its playlist, rotation and blank-screen controls. Click a screen's name to rename it; **Transfer site**, **Manage access**, **Refresh content**, **Restart player**, **History** and **Revoke screen** are in its **⋯ More actions** menu. Choose **List view** or **Grid view**; the choice is remembered in this browser. Screens supports naming, assignment, last-seen status, rotation, a black display, refresh, restart, and credential revocation. Open **Details** for player IDs, version, playlist revision, and playback diagnostics. Recovery Wi-Fi controls appear only after a capable player reports its recovery-service status; Android players do not report that capability. Closing Details hides revealed recovery credentials. Changes normally reach a connected player within 15 seconds, plus download time. Online status means a recent agent heartbeat, not proof that a physical monitor is working.
 
 Choose **Screens > Add screen** for an already running player, Android TV, or Raspberry Pi/Linux installation. An already running player takes you to pairing. Android setup links to the APK and shows the server address. Raspberry Pi/Linux opens the configuration builder, which shows installation, pairing, and assignment steps after download. Under **Screen setup > Advanced setup**, import WireGuard clients, track available/allocated configurations, and download a per-screen ZIP with server, optional VPN, first-boot Wi-Fi, and Cloudflare Access settings. Secrets are encrypted on the server; downloaded bundles are private plaintext files. See the [setup builder guide](screen-setup.md) before copying files onto an SD card. Normal pairing approval is still required.
 
@@ -23,6 +25,14 @@ Images are decoded, resized to at most 1920 pixels per dimension, and stored as 
 Videos can be uploaded from Media or **Add media** in the slide editor. Choose Economy (720p) or Quality (1080p) before uploading MP4, MOV, or WebM, up to 100 MiB and 60 seconds. The server creates a silent H.264 playback file and a poster; original files are not retained. Each slide can contain one video, which loops for that item's playlist duration. Library/editor previews stay still; playlist preview plays video. Transitions involving video use Cut. Updated players download complete clips once and play locally, including offline. Upgrade players before publishing video playlists; see [cached video and acceptance](video-support.md).
 
 **Settings**, including Data feeds, Stock quotes, and Fonts, is available only to admins. Admins can upload WOFF2, WOFF, TTF, or OTF custom fonts (up to 10 MB each). Select a built-in or custom family under **Appearance** in the slide editor. A font in use by a saved slide or published playlist cannot be removed. Published screens download the font with the playlist and keep it available offline.
+
+## Home overview
+
+Signing in opens **Home**. It counts screens by state, lists what needs attention (screens awaiting approval, offline screens, screens without a playlist, fork sync errors, and playlists with unpublished changes), shows recent changes, and lists what is playing on each screen. Select a count to open Screens filtered to that state.
+
+## Search everything
+
+Press **Ctrl K** (or **⌘ K** on a Mac), or select **Search** at the top of the sidebar, to search slides, playlists, screens, and media by name. Use the arrow keys and **Enter** to open a result.
 
 ## Finding slides, playlists, and screens
 
@@ -54,9 +64,23 @@ The add controls in the Layers panel have two groups: **Content** for text, imag
 
 Select a layer to edit it in the right sidebar. On phones, use **Canvas**, **Layers**, and **Properties** below the preview. Properties scroll independently while the canvas stays visible; Canvas expands the preview. The slide name and save status have their own header row. Controls are grouped into Content, Source image, or Widget settings; Layout; Appearance or Image display; and Arrange. Related numeric fields sit side by side. Expand **Crop adjustments** under Image display to reveal image zoom, focal position, and crop reset controls.
 
-The **Layer lock** selector stays at the top. **Full Lock** disables movement and editing; choose Unlocked to edit again. **Lock movement** keeps X and Y fixed while allowing text, image, and widget settings to change. Use **Replace image** to choose a different image while keeping the layer's frame and position; replacement resets its crop.
+The **Layer lock** selector stays at the top. **Lock everything** disables movement and editing; choose Unlocked to edit again. **Lock position** keeps X and Y fixed while allowing text, image, and widget settings to change. Use **Replace image** to choose a different image while keeping the layer's frame and position; replacement resets its crop.
 
 Changing dimensions while movement is locked limits the layer to the space available at its fixed position. **Add image** always creates a new layer, including when an existing image is selected or fully locked.
+
+## Upload media
+
+Drop files anywhere on the Media page to upload them. Each item shows its name without the file extension, its type, size, and dimensions, and how many slides use it. Deleting media that slides still use asks you to confirm first.
+
+## Start from a template
+
+On Slides, open **Templates** next to **New slide** to start from Announcement, Menu, Opening hours, or Portrait poster layouts.
+
+## Screens by site and schedules
+
+On Screens, select **Group by site** to list screens under each site with a count of offline screens; the choice is remembered. On phones, History and Screen setup sit under **More**, and the Site filter is inside **Filters**.
+
+When a playlist has scheduled slides, its editor shows a **Schedule calendar** with the next 14 days (US Central time) and a bar for when each scheduled slide plays.
 
 ## Organize media
 
@@ -120,7 +144,9 @@ The server bounds the shared cache to 64 symbols, two concurrent provider reques
 
 Writable media can be dragged by its thumbnail onto a folder. Select several images first to move them together; drop onto **Unfiled** to remove their folder assignment. Shared read-only media cannot be moved. The **Move** button remains available for touch and keyboard use.
 
-On **Slides**, use the icon-only view controls to choose **List view**, **Small grid**, **Medium grid**, or **Large grid**. Hover or focus a control for its label. Use **Sort by** to order slides by **Slide name A–Z**, **Modified time (oldest first)**, or **Modified time (newest first)**. The selected view and sort order are remembered in this browser and keep the same search, group, and status filters.
+On **Slides**, use the icon-only view controls to choose **List view**, **Small grid**, **Medium grid**, or **Large grid**. Hover or focus a control for its label. Use **Sort by** to order slides by **Name A–Z**, **Newest first**, or **Oldest first** (by last change); Playlists offers the same choices. The selected view and sort order are remembered in this browser and keep the same search, group, and status filters.
+
+Slides, Playlists, and Media share one layout for each item. The **⋯ More actions** menu on every card or row lists the same actions in the same order: Edit, Preview, Duplicate, Fork, Tags, Make public, Manage access, History, and Delete (only the actions you have permission for appear). Under the name, a quiet line shows where the item is used ("In 2 playlists · on 4 screens"), its tags, a **Public** chip, and a shared-with count; hover the count to see who has access, or click it to manage access. Tick **Select visible** above the list, or individual checkboxes, to work on several items at once: the same bar offers **Move / tag**, **Assign access** (slides), and **Delete selected**. Filters are hidden until a library has something to filter.
 
 ## Data feeds and live dashboards
 
@@ -163,8 +189,10 @@ closing it without edits does not create a library item. Save becomes available
 once you change the draft; closing an edited draft offers the usual unsaved-change
 choice. A blank slide can be saved intentionally after editing its name or canvas.
 
-Use the ribbon to insert text, media, shapes and metric cards. Less common widgets
-are under **More widgets & tools** in Layers. **Slide orientation** switches between
+Everything you can insert is in the ribbon: **Text box**, **Image / video**, **Shape**
+(rectangle or circle) and **Widgets** (clock, weather, forecast card, counter, stocks and
+the data widgets). **Background** sits next to **Slide orientation**, and Delete is the
+trash icon in Properties. **Slide orientation** switches between
 1920 × 1080 landscape and 1080 × 1920 portrait. Existing layer positions retain
 their proportions; review text wrapping and image cropping after switching.
 

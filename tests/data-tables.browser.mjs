@@ -95,9 +95,9 @@ try {
     .fill('SMCC table display');
   await page.locator('.layer-list button').first().click();
   await page.getByRole('button', { name: 'Delete layer', exact: true }).click();
-  await page.getByText('More widgets & tools', { exact: true }).click();
+  await page.getByRole('button', { name: 'Widgets', exact: true }).click();
   await page
-    .getByRole('button', { name: 'Add table widget', exact: true })
+    .getByRole('menuitem', { name: 'Add table widget', exact: true })
     .click();
   assert.ok(
     await page

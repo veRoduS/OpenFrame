@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatCentral } from './central-time';
 import { api, type Site } from './types';
 
 type Entry = {
@@ -80,7 +81,7 @@ export function SiteHistory({ sites }: { sites: Site[] }) {
           <li key={entry.id}>
             <strong>{entry.resourceName || entry.resourceId}</strong>:{' '}
             {entry.action.replaceAll('-', ' ')} · {entry.actorName} ·{' '}
-            {new Date(entry.createdAt).toLocaleString()}
+            {formatCentral(entry.createdAt)}
             {(entry.fromSiteId || entry.toSiteId) && (
               <span>
                 {' '}

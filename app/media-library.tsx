@@ -15,12 +15,14 @@ import {
   List,
   Pencil,
   Trash2,
+  Users,
   FolderInput,
   Tags,
   X,
   Check,
   ChevronDown,
   ChevronRight,
+  UploadCloud,
 } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -43,9 +45,18 @@ import {
 import { api, type Asset, type MediaFolder } from './types';
 import { visibleMedia, parseTags } from './media-utils.mjs';
 import { TagInput } from './tag-input';
-import { ManageAccessButton } from './resource-access';
+import { ItemMenu } from './components/ui/item-menu';
+import { toast } from './toast';
 
 type FormMode = 'folder' | 'rename-folder' | 'asset' | 'move' | 'tags' | null;
+// "Coffee menu.png" → "Coffee menu"; the type goes in the details line.
+function baseName(name: string) {
+  return name.replace(/\.[a-z0-9]{2,5}$/i, '') || name;
+}
+function fileType(name: string) {
+  const match = /\.([a-z0-9]{2,5})$/i.exec(name);
+  return match ? `${match[1].toUpperCase()} · ` : '';
+}
 export function MediaLibrary({
   assets: allAssets,
   groups = [],
@@ -78,14 +89,23 @@ export function MediaLibrary({
   onPick?: (asset: Asset) => void;
   onManageAccess?: (asset: Asset) => void;
   shareWithSlideId?: string;
-  slides?: { id: string; name: string }[];
+  slides?: { id: string; name: string; layers?: { assetId?: string }[] }[];
   onOpenSlide?: (id: string) => void;
 }) {
+  // How many slides use each asset, for the card line and delete warning.
+  const usage = new Map<string, number>();
+  for (const slide of slides) {
+    const ids = new Set(
+      (slide.layers || []).map((layer) => layer.assetId).filter(Boolean),
+    );
+    for (const id of ids) usage.set(id!, (usage.get(id!) || 0) + 1);
+  }
   // Pictures created by a PowerPoint import belong to their slide. Only the
   // admin-only "Imported images" folder lists them.
   const importedAssets = allAssets.filter((a) => a.hidden);
   const libraryAssets = allAssets.filter((a) => !a.hidden);
   const [draggedAssets, setDraggedAssets] = useState<string[]>([]);
+  const [fileDrag, setFileDrag] = useState(false);
   const [draggedFolder, setDraggedFolder] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const routeParam = useCallback(
@@ -163,7 +183,6 @@ export function MediaLibrary({
   const [deleting, setDeleting] = useState<'assets' | 'folder' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [shareUpload, setShareUpload] = useState(false);
   const [videoProfile, setVideoProfile] = useState<'economy' | 'quality'>(
     'economy',
@@ -255,7 +274,7 @@ export function MediaLibrary({
       await api('/api/assets/batch', 'POST', { ids, folderId: target });
       await onRefresh();
       setSelected(new Set());
-      setNotice(`Moved ${ids.length} media file${ids.length === 1 ? '' : 's'}`);
+      toast(`Moved ${ids.length} media file${ids.length === 1 ? '' : 's'}`);
     });
   }
   function canDrop(target: string | null) {
@@ -281,7 +300,7 @@ export function MediaLibrary({
         parentId: target,
       });
       await onRefresh();
-      setNotice(`Moved ${item.name}`);
+      toast(`Moved ${item.name}`);
     });
   }
   const selectableVisible = filtered.filter((a) => !a.readOnly);
@@ -304,7 +323,6 @@ export function MediaLibrary({
   function run(action: () => Promise<void>) {
     setBusy(true);
     setError('');
-    setNotice('');
     void action()
       .catch((e) => setError((e as Error).message))
       .finally(() => setBusy(false));
@@ -357,7 +375,7 @@ export function MediaLibrary({
       });
     await onRefresh();
     setMode(null);
-    setNotice('Changes saved');
+    toast('Changes saved');
     if (mode === 'move') setSelected(new Set());
   }
   async function remove() {
@@ -373,7 +391,7 @@ export function MediaLibrary({
     }
     await onRefresh();
     setDeleting(null);
-    setNotice('Deleted');
+    toast('Deleted');
   }
   const titles = {
     folder: 'New folder',
@@ -383,8 +401,48 @@ export function MediaLibrary({
     tags: 'Tag selected media',
   };
   const readOnlyAsset = mode === 'asset' && !!activeAsset?.readOnly;
+  function uploadFiles(files: File[]) {
+    run(async () => {
+      await onUpload(
+        files,
+        currentFolder?.id || null,
+        shareUpload ? shareWithSlideId : undefined,
+        videoProfile,
+      );
+    });
+  }
   return (
-    <div className={`media-library ${onPick ? 'picker-library' : ''}`}>
+    <div
+      className={`media-library ${onPick ? 'picker-library' : ''}${fileDrag ? ' is-file-drop' : ''}`}
+      onDragOver={(event) => {
+        // Files dragged from the desktop (not cards being moved to folders).
+        if (onPick || !event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        setFileDrag(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node))
+          setFileDrag(false);
+      }}
+      onDrop={(event) => {
+        if (onPick || !event.dataTransfer.files.length) return;
+        event.preventDefault();
+        setFileDrag(false);
+        if (!uploading && !busy)
+          uploadFiles(Array.from(event.dataTransfer.files));
+      }}
+    >
+      {fileDrag && (
+        <div className="media-drop-overlay" aria-hidden="true">
+          <UploadCloud size={36} />
+          <strong>Drop files to upload</strong>
+          <span>
+            Into {currentFolderName}. Videos upload at{' '}
+            {videoProfile === 'quality' ? '1080p' : '720p'}.
+          </span>
+        </div>
+      )}
       <LibraryFilters
         noun="Media"
         shown={filtered.length}
@@ -497,19 +555,6 @@ export function MediaLibrary({
             Share uploaded media with this slide’s audience
           </label>
         )}
-        <label className="media-share-upload">
-          Video quality
-          <select
-            aria-label="Video quality"
-            value={videoProfile}
-            onChange={(event) =>
-              setVideoProfile(event.target.value as 'economy' | 'quality')
-            }
-          >
-            <option value="economy">Economy · 720p</option>
-            <option value="quality">Quality · 1080p</option>
-          </select>
-        </label>
         <input
           ref={uploadInput}
           id={onPick ? undefined : 'workspace-media-upload'}
@@ -520,15 +565,7 @@ export function MediaLibrary({
           onChange={(e) => {
             const files = Array.from(e.target.files || []);
             e.target.value = '';
-            if (files.length)
-              run(async () => {
-                await onUpload(
-                  files,
-                  currentFolder?.id || null,
-                  shareUpload ? shareWithSlideId : undefined,
-                  videoProfile,
-                );
-              });
+            if (files.length) uploadFiles(files);
           }}
         />
       </div>
@@ -704,6 +741,23 @@ export function MediaLibrary({
               )}
             </div>
             <span>{filtered.length} media files</span>
+            <label
+              className="media-video-quality"
+              title="Applies to videos you upload next"
+            >
+              Video quality
+              <select
+                aria-label="Video quality"
+                value={videoProfile}
+                onChange={(event) =>
+                  setVideoProfile(event.target.value as 'economy' | 'quality')
+                }
+              >
+                <option value="economy">Economy · 720p</option>
+                <option value="quality">Quality · 1080p</option>
+              </select>
+            </label>
+
             {isAdmin && currentFolder && !onPick && (
               <>
                 <button disabled={busy} onClick={() => open('rename-folder')}>
@@ -788,7 +842,6 @@ export function MediaLibrary({
               {error}
             </p>
           )}
-          {notice && <output className="media-notice">{notice}</output>}
           {filtered.length ? (
             <div
               className={
@@ -853,13 +906,20 @@ export function MediaLibrary({
                       disabled={a.readOnly && !!onPick}
                       onClick={() => (onPick ? onPick(a) : open('asset', a))}
                     >
-                      {a.name}
+                      {baseName(a.name)}
                     </button>
                     <span className="media-dimensions">
+                      {fileType(a.name)}
                       {a.kind === 'video'
                         ? `${Math.round((a.durationMs || 0) / 1000)} sec · ${(a.bytes / (1024 * 1024)).toFixed(1)} MB`
-                        : `${a.width} x ${a.height} / ${(a.bytes / 1024).toFixed(0)} KB`}
+                        : `${a.width} × ${a.height} · ${(a.bytes / 1024).toFixed(0)} KB`}
                     </span>
+                    {!onPick && !!usage.get(a.id) && (
+                      <span className="item-usage">
+                        Used in {usage.get(a.id)}{' '}
+                        {usage.get(a.id) === 1 ? 'slide' : 'slides'}
+                      </span>
+                    )}
                     <span
                       className="media-folder-name"
                       title={folderPaths.get(a.folderId || '') || 'Unfiled'}
@@ -910,17 +970,52 @@ export function MediaLibrary({
                       )}
                     </div>
                   </div>
-                  {!onPick &&
-                    onManageAccess &&
-                    !a.readOnly &&
-                    a.canShare !== false && (
-                      <ManageAccessButton
-                        maxTags={1}
-                        resourceName={a.name}
-                        tags={a.accessTags}
-                        onClick={() => onManageAccess(a)}
-                      />
-                    )}
+                  {!onPick && (
+                    <ItemMenu
+                      name={a.name}
+                      actions={[
+                        {
+                          key: 'open',
+                          label: a.readOnly ? 'View details' : 'Edit details',
+                          icon: <Pencil size={16} />,
+                          onSelect: () => open('asset', a),
+                        },
+                        !a.readOnly && {
+                          key: 'tags',
+                          label: 'Tags',
+                          icon: <Tags size={16} />,
+                          onSelect: () => open('asset', a),
+                        },
+                        !!onManageAccess &&
+                          !a.readOnly &&
+                          a.canShare !== false && {
+                            key: 'access',
+                            label: 'Manage access',
+                            icon: <Users size={16} />,
+                            onSelect: () => onManageAccess(a),
+                          },
+                        !a.readOnly && {
+                          key: 'delete',
+                          label: 'Delete',
+                          icon: <Trash2 size={16} />,
+                          destructive: true,
+                          onSelect: () => {
+                            setError('');
+                            setSelected(new Set([a.id]));
+                            setDeleting('assets');
+                          },
+                        },
+                      ]}
+                    />
+                  )}
+                  {!!a.accessTags?.length && (
+                    <span
+                      className="item-chip shared media-shared"
+                      title={`Shared with ${a.accessTags.map((t) => t.name).join(', ')}`}
+                    >
+                      <Users size={13} /> {a.accessTags.length}
+                    </span>
+                  )}
                 </article>
               ))}
             </div>
@@ -951,7 +1046,7 @@ export function MediaLibrary({
                 disabled={busy}
               >
                 <Upload size={16} />
-                Upload media
+                Upload files
               </button>
             </div>
           )}
@@ -1110,7 +1205,21 @@ export function MediaLibrary({
           <AlertDialogDescription>
             {deleting === 'folder'
               ? 'A folder must have no media or subfolders before it can be deleted.'
-              : 'Slides and published playlists will show a “Removed media” placeholder wherever this media was used.'}
+              : selection.some((id) => usage.get(id))
+                ? `In use: ${selection.filter((id) => usage.get(id)).length} of these files appear in ${
+                    new Set(
+                      slides
+                        .filter((slide) =>
+                          (slide.layers || []).some(
+                            (layer) =>
+                              layer.assetId &&
+                              selection.includes(layer.assetId),
+                          ),
+                        )
+                        .map((slide) => slide.id),
+                    ).size
+                  } slides. Those slides and published playlists will show a “Removed media” placeholder.`
+                : 'None of these files are used on a slide.'}
           </AlertDialogDescription>
           {error && (
             <p role="alert" className="inline-error">

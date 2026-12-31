@@ -178,9 +178,9 @@ try {
     .fill('Split card editor');
   await page.locator('.layer-list button').first().click();
   await page.getByRole('button', { name: 'Delete layer', exact: true }).click();
-  await page.getByText('More widgets & tools', { exact: true }).click();
+  await page.getByRole('button', { name: 'Widgets', exact: true }).click();
   await page
-    .getByRole('button', { name: 'Add bar chart widget', exact: true })
+    .getByRole('menuitem', { name: 'Add bar chart widget', exact: true })
     .click();
   await page.getByLabel('Data feed', { exact: true }).selectOption(feed.id);
   await page
@@ -334,9 +334,11 @@ try {
   await lineEditor
     .getByRole('button', { name: 'Delete layer', exact: true })
     .click();
-  await lineEditor.getByText('More widgets & tools', { exact: true }).click();
   await lineEditor
-    .getByRole('button', { name: 'Add line graph widget', exact: true })
+    .getByRole('button', { name: 'Widgets', exact: true })
+    .click();
+  await lineEditor
+    .getByRole('menuitem', { name: 'Add line graph widget', exact: true })
     .click();
   await lineEditor
     .getByLabel('Data feed', { exact: true })

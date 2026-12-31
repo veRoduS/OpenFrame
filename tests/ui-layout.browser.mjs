@@ -113,10 +113,9 @@ try {
   await page.goto(base + '/dashboard');
   const card = page.locator('.slide-card').first();
   await card.waitFor();
-  assert.equal(await card.locator('.metadata-placeholder').count(), 2);
+  assert.equal(await card.locator('.item-menu-trigger').count(), 1);
   const access = card.getByRole('button', {
-    name: `Manage access to ${slide.name}`,
-    exact: true,
+    name: new RegExp(`^Access for ${slide.name}:`),
   });
   await access.hover();
   await page
@@ -207,7 +206,7 @@ try {
       nodes.map((node) => {
         const card = node.getBoundingClientRect();
         const action = node
-          .querySelector('.manage-access-button')
+          .querySelector('.media-dimensions')
           .getBoundingClientRect();
         return { top: card.top, action: action.top };
       }),

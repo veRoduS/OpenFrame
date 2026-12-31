@@ -438,3 +438,29 @@ export function newLayer(type: Layer['type'], assetId?: string): Layer {
       : {}),
   };
 }
+
+// Puts a newly inserted layer where it doesn't cover existing layers, so a
+// second text box never lands on top of the first. Full-slide layers (a
+// background image) don't count. Falls back to a small cascade offset.
+export function placeClear(layer: Layer, existing: Layer[]) {
+  const others = existing.filter((l) => !(l.width >= 95 && l.height >= 95));
+  if (!others.length) return;
+  const overlaps = (x: number, y: number) =>
+    others.some(
+      (l) =>
+        x < l.x + l.width &&
+        x + layer.width > l.x &&
+        y < l.y + l.height &&
+        y + layer.height > l.y,
+    );
+  for (let y = layer.y; y + layer.height <= 100; y += 5)
+    for (const x of [layer.x, 100 - layer.width - layer.x])
+      if (x >= 0 && !overlaps(x, y)) {
+        layer.x = x;
+        layer.y = y;
+        return;
+      }
+  const step = Math.min(others.length, 6) * 3;
+  layer.x = Math.min(100 - layer.width, layer.x + step);
+  layer.y = Math.min(100 - layer.height, layer.y + step);
+}

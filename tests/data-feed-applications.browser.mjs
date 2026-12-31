@@ -279,7 +279,6 @@ try {
     ),
     false,
   );
-  await page.getByText('Sites (0)', { exact: true }).click();
   await page.getByLabel('Site number', { exact: true }).fill('001');
   await page.getByLabel('Site name', { exact: true }).fill('North');
   assert.equal(
@@ -289,14 +288,10 @@ try {
     storeGroup.id,
   );
   await page.getByRole('button', { name: 'Create site', exact: true }).click();
-  await page.getByText('Sites (1)', { exact: true }).waitFor();
-  if (
-    !(await page
-      .locator('.data-feed-token > span')
-      .filter({ hasText: /^001 · North$/ })
-      .isVisible())
-  )
-    await page.getByText('Sites (1)', { exact: true }).click();
+  await page
+    .locator('.data-feed-token > span')
+    .filter({ hasText: /^001 · North$/ })
+    .waitFor();
   await page
     .locator('.data-feed-token > span')
     .filter({ hasText: /^001 · North$/ })

@@ -8,7 +8,7 @@ separately published.
 
 ## New location
 
-1. In **Settings → Data feeds → Sites**, create a site number and name. Numbers
+1. In **Settings → Sites**, create a site number and name. Numbers
    are strings of 1–20 digits: `001` and `1` identify different sites.
 2. Create or select one application for your integration. Generate a key for
    that site, or (server 0.30.3+) choose **Multiple stores (central)** and select

@@ -58,7 +58,7 @@ try {
   );
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   assert.equal((await login).status(), 200);
-  await page.waitForURL('**/dashboard');
+  await page.waitForURL('**/dashboard/home');
   const buffer = await sharp({
     create: { width: 20, height: 20, channels: 3, background: 'red' },
   })
@@ -111,7 +111,7 @@ try {
   });
   assert.equal(created.status(), 201);
   const slide = await created.json();
-  await page.reload();
+  await page.goto(`${base}/dashboard`);
   await page
     .getByRole('button', { name: 'Edit Lock regression', exact: true })
     .click();

@@ -186,7 +186,7 @@ try {
   assert.equal(await nav('Settings').count(), 0);
   assert.equal(
     await page
-      .getByRole('button', { name: 'Revoke device', exact: true })
+      .getByRole('button', { name: 'Revoke screen', exact: true })
       .count(),
     0,
   );

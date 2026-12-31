@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { formatCentral } from './central-time';
 import { Download, FilePlus2, Trash2, Upload, ShieldCheck } from 'lucide-react';
 import {
   Dialog,
@@ -549,7 +550,7 @@ export function ScreenSetup({
                       <strong>{s.name}</strong>
                       {s.siteNumber && <small>Site {s.siteNumber}</small>}
                       <small>{s.server}</small>
-                      <small>{new Date(s.createdAt).toLocaleString()}</small>
+                      <small>{formatCentral(s.createdAt)}</small>
                     </div>
                     <span className="setup-state allocated">
                       {s.vpnId ? 'WireGuard' : 'LAN / HTTPS'}

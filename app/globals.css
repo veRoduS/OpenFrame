@@ -139,8 +139,8 @@
   --color-sidebar-ring: #26764f;
   --color-sidebar-primary: #26764f;
   --color-sidebar-primary-foreground: #fff;
-  --font-sans: Arial, Helvetica, sans-serif;
-  --font-heading: Arial, Helvetica, sans-serif;
+  --font-sans: var(--of-font-sans);
+  --font-heading: var(--of-font-sans);
   --radius-lg: 8px;
   --radius-md: 6px;
   --radius-sm: 4px;
@@ -160,7 +160,8 @@
 }
 body {
   margin: 0;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--of-font-sans);
+  -webkit-font-smoothing: antialiased;
   font-size: 16px;
   color: #202923;
   background: #fbfcfb;
@@ -222,9 +223,11 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: 32px;
-  line-height: 1.2;
-  font-weight: 600;
+  font-family: var(--of-font-display);
+  font-size: 34px;
+  line-height: 1.15;
+  font-weight: 560;
+  letter-spacing: -0.01em;
 }
 h2 {
   font-size: 19px;
@@ -879,22 +882,61 @@ small {
   padding: 0;
   background: none;
 }
-.notification {
+.toast-stack {
   position: fixed;
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background: #234b34;
-  color: white;
-  border-radius: 6px;
-  padding: 13px 18px;
+  z-index: 200;
+  display: grid;
+  gap: 8px;
+  width: min(440px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 10px;
-  z-index: 100;
+  padding: 11px 10px 11px 14px;
+  border-radius: 10px;
+  background: #1f3a2b;
+  color: #fff;
   font-size: 14px;
-  box-shadow: 0 4px 20px #0002;
-  max-width: 90%;
+  line-height: 1.35;
+  box-shadow:
+    0 10px 30px rgb(15 35 24 / 0.22),
+    0 2px 6px rgb(15 35 24 / 0.12);
+  animation: toast-in 0.18s ease-out;
+}
+.toast.error {
+  background: #7d2830;
+}
+.toast > span {
+  flex: 1;
+  min-width: 0;
+}
+.toast .toast-dismiss {
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 4px;
+  opacity: 0.75;
+}
+.toast .toast-dismiss:hover {
+  background: rgb(255 255 255 / 0.12);
+  opacity: 1;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
 }
 .of-modal {
   box-sizing: border-box;

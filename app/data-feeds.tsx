@@ -1,4 +1,5 @@
 import { KeyExpiryFields, KeyExpiryEditor } from './api-key-expiry';
+import { formatCentral, formatCentralDate } from './central-time';
 import { useSiteFilter } from './hooks/use-site-filter';
 import { useEffect, useId, useRef, useState } from 'react';
 import { DataFeedLimitSettings } from './data-feed-limit-settings';
@@ -254,7 +255,7 @@ export function DataFeeds({
             {feed.fields.length} {feed.fields.length === 1 ? 'field' : 'fields'}{' '}
             · {feed.readOnly ? 'View only' : 'Can edit'}
             {feed.updatedAt
-              ? ` · Updated ${new Date(feed.updatedAt).toLocaleString()}`
+              ? ` · Updated ${formatCentral(feed.updatedAt)}`
               : ' · Waiting for first update'}
           </small>
         </span>
@@ -782,7 +783,7 @@ export function DataFeeds({
               <h3>{snapshot?.data ? 'Latest snapshot' : 'Example payload'}</h3>
               <p className="muted">
                 {snapshot?.updatedAt
-                  ? `Updated ${new Date(snapshot.updatedAt).toLocaleString()}`
+                  ? `Updated ${formatCentral(snapshot.updatedAt)}`
                   : 'Waiting for first update'}
               </p>
               <pre className="data-feed-code">
@@ -813,9 +814,9 @@ export function DataFeeds({
                             ? 'Revoked'
                             : token.expiresAt === null
                               ? 'Never expires'
-                              : `Expires ${new Date(token.expiresAt).toLocaleDateString()}`}
+                              : `Expires ${formatCentralDate(token.expiresAt)}`}
                           {token.lastUsedAt
-                            ? ` · Last used ${new Date(token.lastUsedAt).toLocaleString()}`
+                            ? ` · Last used ${formatCentral(token.lastUsedAt)}`
                             : ' · Never used'}
                         </small>
                       </span>

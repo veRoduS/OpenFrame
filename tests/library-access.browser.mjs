@@ -114,12 +114,20 @@ try {
     0,
   );
   await page.keyboard.press('Escape');
+  await page
+    .getByRole('button', {
+      name: 'More actions for Safety master',
+      exact: true,
+    })
+    .click();
+  await page.getByRole('menu').waitFor();
   assert.equal(
     await page
-      .getByRole('button', { name: 'Delete Safety master', exact: true })
+      .getByRole('menuitem', { name: 'Delete Safety master', exact: true })
       .count(),
     0,
   );
+  await page.keyboard.press('Escape');
   assert.equal(
     await page
       .getByRole('checkbox', { name: 'Select Safety master', exact: true })
@@ -187,7 +195,13 @@ try {
     0,
   );
   await page
-    .getByRole('button', { name: 'Fork Safety playlist', exact: true })
+    .getByRole('button', {
+      name: 'More actions for Safety playlist',
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole('menuitem', { name: 'Fork Safety playlist', exact: true })
     .click();
   await dialog.getByLabel('Name', { exact: true }).fill('Local safety fork');
   await dialog
@@ -272,6 +286,12 @@ try {
   await page.getByRole('button', { name: /^Slides/ }).click();
   await page
     .getByRole('button', {
+      name: 'More actions for Local announcement',
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole('menuitem', {
       name: 'Manage access to Local announcement',
       exact: true,
     })
@@ -323,7 +343,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   for (const [kind, noun, item, dragName] of [
     ['slides', 'Slide', local, 'Edit Local announcement'],
-    ['playlists', 'Playlist', fork, 'Edit Local safety fork'],
+    ['playlists', 'Playlist', fork, 'More actions for Local safety fork'],
   ]) {
     const outer = await api(adminPage, `/api/library-folders/${kind}`, 'POST', {
       name: `${noun} outer folder`,
@@ -474,6 +494,12 @@ try {
   await adminPage.goto(`${base}/dashboard`);
   await adminPage
     .getByRole('button', {
+      name: 'More actions for Safety master',
+      exact: true,
+    })
+    .click();
+  await adminPage
+    .getByRole('menuitem', {
       name: 'Manage access to Safety master',
       exact: true,
     })

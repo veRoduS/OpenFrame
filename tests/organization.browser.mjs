@@ -325,6 +325,12 @@ try {
     .click();
   await page
     .getByRole('button', {
+      name: 'More actions for Nested welcome',
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole('menuitem', {
       name: 'Manage access to Nested welcome',
       exact: true,
     })
