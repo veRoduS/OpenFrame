@@ -164,6 +164,8 @@ export const slideSchema = z.object({
   width: z.number().int().min(320).max(3840),
   height: z.number().int().min(320).max(3840),
   background: color.default('#ffffff'),
+  // 4K slides keep the same layout; they also send 4K media copies to 4K screens.
+  uhd: z.boolean().optional(),
   layers: z
     .array(layerSchema)
     .max(50)

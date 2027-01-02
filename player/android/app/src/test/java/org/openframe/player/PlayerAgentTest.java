@@ -28,6 +28,7 @@ public class PlayerAgentTest {
     private final AtomicInteger mediaRequests = new AtomicInteger();
     private static final String VIDEO = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.mp4";
     private static final String FILE = "12345678-1234-1234-1234-123456789012.webp";
+    private static final String UHD = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.webp";
 
     @Before public void start() throws Exception {
         response = new JSONObject().put("approved", false).put("code", "ABC123");
@@ -48,7 +49,7 @@ public class PlayerAgentTest {
                     lastRequest = new JSONObject(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                     code = status;
                     body = (syncBody != null ? syncBody : code == 200 ? response.toString() : new JSONObject().put("code", unauthorizedCode).toString()).getBytes(StandardCharsets.UTF_8);
-                } else if (path.equals("/media/" + FILE) || path.equals("/media/" + VIDEO)) {
+                } else if (path.equals("/media/" + FILE) || path.equals("/media/" + VIDEO) || path.equals("/media/" + UHD)) {
                     mediaRequests.incrementAndGet();
                     body = image;
                 } else { code = 404; body = new byte[0]; }
@@ -330,6 +331,39 @@ public class PlayerAgentTest {
         JSONObject offline = new JSONObject(restarted.snapshot());
         assertEquals("one", offline.getJSONObject("manifest").getString("revision"));
         assertFalse(offline.getJSONObject("connection").getBoolean("connected"));
+    }
+
+    @Test public void fourKScreensDownloadFourKCopiesAndOtherScreensKeepTheStandardCopy() throws Exception {
+        publish("uhd", PlayerAgent.sha256(image));
+        response.getJSONObject("manifest").getJSONArray("assets").getJSONObject(0).put("kind", "image")
+                .put("uhd", new JSONObject().put("filename", UHD).put("url", "/media/" + UHD)
+                        .put("sha256", PlayerAgent.sha256(image)).put("bytes", image.length).put("width", 3840).put("height", 2160));
+        PlayerAgent player = agent();
+        player.setUhd(true, false);
+        player.tick();
+        JSONObject chosen = new JSONObject(player.snapshot()).getJSONObject("manifest").getJSONArray("assets").getJSONObject(0);
+        assertEquals(UHD, chosen.getString("filename"));
+        assertEquals(3840, chosen.getInt("width"));
+        assertFalse(chosen.has("uhd"));
+        assertTrue(new java.io.File(player.media, UHD).isFile());
+        player.setUhd(false, true);
+        player.tick();
+        chosen = new JSONObject(player.snapshot()).getJSONObject("manifest").getJSONArray("assets").getJSONObject(0);
+        assertEquals(FILE, chosen.getString("filename"));
+    }
+
+    @Test public void fourKVideoNeedsBothAFourKSurfaceAndAFourKDecoder() throws Exception {
+        JSONObject offer = new JSONObject().put("filename", VIDEO).put("url", "/media/" + VIDEO).put("sha256", "1".repeat(64)).put("bytes", 60L * 1024 * 1024);
+        JSONArray offered = new JSONArray().put(new JSONObject().put("kind", "video").put("filename", "cccccccc-cccc-cccc-cccc-cccccccccccc.mp4")
+                .put("url", "/media/cccccccc-cccc-cccc-cccc-cccccccccccc.mp4").put("sha256", "0".repeat(64)).put("uhd", offer));
+        assertEquals("cccccccc-cccc-cccc-cccc-cccccccccccc.mp4", PlayerAgent.chooseVariants(offered, true, false).getJSONObject(0).getString("filename"));
+        JSONObject video = PlayerAgent.chooseVariants(offered, true, true).getJSONObject(0);
+        assertEquals(VIDEO, video.getString("filename"));
+        // A 4K video may exceed the standard media limit; an image may not.
+        PlayerAgent.validateAsset(video);
+        JSONObject image = new JSONObject(video.toString()).put("filename", UHD).put("url", "/media/" + UHD);
+        assertThrows(java.io.IOException.class, () -> PlayerAgent.validateAsset(image));
+        assertTrue(offered.getJSONObject(0).has("uhd"));
     }
 
     @Test public void schemaFiveCachesVideoAndPosterAndReusesThemOffline() throws Exception {

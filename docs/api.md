@@ -64,7 +64,7 @@ All JSON responses use UTF-8. Errors are `{ "error": "message" }` with an approp
 | POST | `/api/slides` | Create slide |
 | PUT / DELETE | `/api/slides/:id` | Replace/delete slide; deletion blocked while used in drafts or publications |
 | POST | `/api/assets` | Upload image as multipart field `file`, optional `folderId`; GIF animation is preserved in bounded animated WebP. From a slide picker, optional `shareWithSlideId` copies that slide's user/group grants to the new asset (slide owner or admin only) |
-| POST | `/api/videos` | Upload multipart `file` with optional `folderId`, `shareWithSlideId`, and `profile` (`economy` or `quality`); returns 202 `{id,status}` for background optimization |
+| POST | `/api/videos` | Upload multipart `file` with optional `folderId`, `shareWithSlideId`, and `profile` (`economy`, `quality`, or `uhd` for 4K plus 1080p); returns 202 `{id,status}` for background optimization |
 | GET / DELETE | `/api/video-jobs/:id` | Uploader-only job status or cancellation; completed status includes the video asset and poster |
 | PATCH | `/api/assets/:id` | Edit `{name?,folderId?,tags?}`; null folderId means Unfiled |
 | POST | `/api/assets/batch` | `{ids,action?,folderId?,addTags?,removeTags?}`; action is update (default) or delete |
@@ -130,6 +130,8 @@ With Cloudflare Access in front of the server, the agent adds `CF-Access-Client-
 Video sources are limited to 100 MiB and 60 seconds. One worker optimizes up to four uploading/queued/processing jobs into silent H.264 MP4, at most 30 fps and 25 MiB, plus a WebP poster. Economy fits 720p; Quality fits 1080p, with portrait equivalents and no upscaling. Job status is `queued`, `processing`, `done` (with `asset`), or `error` (with `error`). Jobs belong to their uploader, expire, and do not survive server restart. See [video limits and job behavior](video-support.md).
 
 A `video` layer uses `assetId` and the existing image fit/crop fields. A slide permits one nonremoved video. Video assets add `kind:"video"`, `mime:"video/mp4"`, `durationMs`, `fps`, `profile`, and `poster:{filename,url,bytes,sha256,width,height}`. Legacy assets without `kind` remain images. Manifests list each poster as a separate image asset with ID `<video-id>-poster` so agents verify/cache both files. Video publications use schema 5 and require player 0.10.15+. Existing publications retain schemas 2/3/4 as appropriate. Playback loops silently for the item duration and uses cuts for transitions involving video. Media deletion also removes the poster and preserves a removed-media placeholder.
+
+A slide may set `uhd: true` (a 4K slide; layout is unchanged). Images uploaded larger than 1920 px, and videos uploaded with profile `uhd` from sources larger than 1080p, carry `uhd:{filename,url,bytes,sha256,width,height}` for a 4K copy. Manifests include that `uhd` offer only on assets used by a 4K slide; players that can use it replace the asset's file fields with it, and others ignore it. Players may fetch a `uhd` file only while it is in their published manifest. Deleting media removes its 4K copy. See [4K slides](4k-slides.md).
 
 ## Shapes and stock quotes
 

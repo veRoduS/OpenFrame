@@ -14,6 +14,7 @@ import sharp from 'sharp';
 
 export const VIDEO_SOURCE_LIMIT = 100 * 1024 * 1024;
 export const VIDEO_OUTPUT_LIMIT = 25 * 1024 * 1024;
+export const VIDEO_UHD_OUTPUT_LIMIT = 96 * 1024 * 1024;
 export const VIDEO_DURATION_LIMIT = 60;
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const cancelled = () => fail(409, 'Video processing cancelled');
@@ -111,37 +112,40 @@ async function probe(filename, signal) {
   }
 }
 
-/** Expensive conversion happens once on the server, with two encoder threads. */
-export async function processVideo({ source, directory, profile, signal }) {
-  const metadata = await probe(source, signal);
-  const videos =
-    metadata.streams?.filter((stream) => stream.codec_type === 'video') || [];
-  const stream = videos[0];
-  const duration = Number(metadata.format?.duration);
-  if (
-    videos.length !== 1 ||
-    !stream?.width ||
-    !stream.height ||
-    stream.width > 4096 ||
-    stream.height > 4096 ||
-    !Number.isFinite(duration) ||
-    duration <= 0
-  )
-    throw fail(
-      422,
-      'Use a video with one video track, dimensions up to 4096 pixels, and a known duration',
-    );
-  if (duration > VIDEO_DURATION_LIMIT + 0.05)
-    throw fail(422, 'Videos must be 60 seconds or shorter');
-  if (['smpte2084', 'arib-std-b67'].includes(stream.color_transfer))
-    throw fail(422, 'Convert HDR video to SDR before uploading');
-  const sourceFps = frameRate(stream.avg_frame_rate);
-  if (!Number.isFinite(sourceFps) || sourceFps <= 0)
-    throw fail(422, 'The video has an unsupported frame rate');
-  const fps = Math.min(30, sourceFps);
-  const long = profile === 'quality' ? 1920 : 1280;
-  const short = profile === 'quality' ? 1080 : 720;
-  const videoPath = path.join(directory, 'playback.mp4');
+const VIDEO_PROFILES = {
+  economy: {
+    long: 1280,
+    short: 720,
+    level: '3.1',
+    maxrate: '2M',
+    bufsize: '4M',
+    preset: 'medium',
+    limit: VIDEO_OUTPUT_LIMIT,
+  },
+  quality: {
+    long: 1920,
+    short: 1080,
+    level: '4.0',
+    maxrate: '4M',
+    bufsize: '8M',
+    preset: 'medium',
+    limit: VIDEO_OUTPUT_LIMIT,
+  },
+  // 4K at a 12 Mbit/s peak keeps a 60-second clip inside its own budget.
+  uhd: {
+    long: 3840,
+    short: 2160,
+    level: '5.1',
+    maxrate: '12M',
+    bufsize: '24M',
+    preset: 'faster',
+    limit: VIDEO_UHD_OUTPUT_LIMIT,
+  },
+};
+
+/** One H.264 encode, checked against its profile's budget. */
+async function encodeVideo({ source, target, spec, fps, duration, signal }) {
+  const { long, short } = spec;
   // Evaluate orientation after FFmpeg applies source rotation. Never upscale.
   const scale = `scale=w='min(iw,if(gte(iw,ih),${long},${short}))':h='min(ih,if(gte(iw,ih),${short},${long}))':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,fps=${fps},format=yuv420p`;
   await command(
@@ -176,33 +180,34 @@ export async function processVideo({ source, directory, profile, signal }) {
       '-threads',
       '2',
       '-preset',
-      'medium',
+      spec.preset,
       '-profile:v',
-      'main',
+      spec.long > 1920 ? 'high' : 'main',
       '-level:v',
-      profile === 'quality' ? '4.0' : '3.1',
+      spec.level,
       '-crf',
       '25',
       '-maxrate',
-      profile === 'quality' ? '4M' : '2M',
+      spec.maxrate,
       '-bufsize',
-      profile === 'quality' ? '8M' : '4M',
+      spec.bufsize,
       '-t',
       String(VIDEO_DURATION_LIMIT),
       '-fs',
-      String(VIDEO_OUTPUT_LIMIT + 1),
+      String(spec.limit + 1),
       '-movflags',
       '+faststart',
-      videoPath,
+      target,
     ],
     signal,
+    spec.long > 1920 ? 1200000 : 600000,
   );
-  const output = await probe(videoPath, signal);
+  const output = await probe(target, signal);
   const encoded = output.streams?.find((item) => item.codec_type === 'video');
   const encodedDuration = Number(output.format?.duration);
-  const video = await fileMetadata(videoPath);
+  const file = await fileMetadata(target);
   if (
-    video.bytes > VIDEO_OUTPUT_LIMIT ||
+    file.bytes > spec.limit ||
     !encoded ||
     encoded.codec_name !== 'h264' ||
     encoded.pix_fmt !== 'yuv420p' ||
@@ -212,8 +217,77 @@ export async function processVideo({ source, directory, profile, signal }) {
   )
     throw fail(
       422,
-      'The optimized video exceeds the 25 MiB playback budget; use Economy or a shorter clip',
+      spec.long > 1920
+        ? 'The 4K copy exceeds the 96 MiB playback budget; use a shorter clip'
+        : 'The optimized video exceeds the 25 MiB playback budget; use Economy or a shorter clip',
     );
+  return {
+    ...file,
+    width: encoded.width,
+    height: encoded.height,
+    durationMs: Math.round(encodedDuration * 1000),
+    fps: frameRate(encoded.avg_frame_rate),
+  };
+}
+
+/** Expensive conversion happens once on the server, with two encoder threads. */
+export async function processVideo({ source, directory, profile, signal }) {
+  const metadata = await probe(source, signal);
+  const videos =
+    metadata.streams?.filter((stream) => stream.codec_type === 'video') || [];
+  const stream = videos[0];
+  const duration = Number(metadata.format?.duration);
+  if (
+    videos.length !== 1 ||
+    !stream?.width ||
+    !stream.height ||
+    stream.width > 4096 ||
+    stream.height > 4096 ||
+    !Number.isFinite(duration) ||
+    duration <= 0
+  )
+    throw fail(
+      422,
+      'Use a video with one video track, dimensions up to 4096 pixels, and a known duration',
+    );
+  if (duration > VIDEO_DURATION_LIMIT + 0.05)
+    throw fail(422, 'Videos must be 60 seconds or shorter');
+  if (['smpte2084', 'arib-std-b67'].includes(stream.color_transfer))
+    throw fail(422, 'Convert HDR video to SDR before uploading');
+  const sourceFps = frameRate(stream.avg_frame_rate);
+  if (!Number.isFinite(sourceFps) || sourceFps <= 0)
+    throw fail(422, 'The video has an unsupported frame rate');
+  const fps = Math.min(30, sourceFps);
+  // The 4K profile makes the same 1080p copy as Quality, for every other screen,
+  // plus a 4K copy when the source is larger than 1080p.
+  const standard = profile === 'uhd' ? 'quality' : profile;
+  const videoPath = path.join(directory, 'playback.mp4');
+  const video = await encodeVideo({
+    source,
+    target: videoPath,
+    spec: VIDEO_PROFILES[standard],
+    fps,
+    duration,
+    signal,
+  });
+  let uhd = null;
+  if (
+    profile === 'uhd' &&
+    Math.max(stream.width, stream.height) > VIDEO_PROFILES.quality.long
+  ) {
+    const uhdPath = path.join(directory, 'playback-uhd.mp4');
+    uhd = {
+      videoPath: uhdPath,
+      ...(await encodeVideo({
+        source,
+        target: uhdPath,
+        spec: VIDEO_PROFILES.uhd,
+        fps,
+        duration,
+        signal,
+      })),
+    };
+  }
   const posterPath = path.join(directory, 'poster.webp');
   await command(
     'ffmpeg',
@@ -253,10 +327,7 @@ export async function processVideo({ source, directory, profile, signal }) {
     videoPath,
     posterPath,
     ...video,
-    width: encoded.width,
-    height: encoded.height,
-    durationMs: Math.round(encodedDuration * 1000),
-    fps: frameRate(encoded.avg_frame_rate),
+    ...(uhd ? { uhd } : {}),
     poster: {
       ...(await fileMetadata(posterPath)),
       width: posterInfo.width,
@@ -323,10 +394,12 @@ export function mountVideos({
         const id = randomUUID(),
           posterId = randomUUID();
         const filename = `${id}.mp4`,
-          posterFilename = `${posterId}.webp`;
+          posterFilename = `${posterId}.webp`,
+          uhdFilename = result.uhd ? `${randomUUID()}.mp4` : null;
         for (const [source, name] of [
           [result.videoPath, filename],
           [result.posterPath, posterFilename],
+          ...(result.uhd ? [[result.uhd.videoPath, uhdFilename]] : []),
         ]) {
           const target = path.join(root, 'media', name);
           renameSync(source, target);
@@ -347,6 +420,18 @@ export function mountVideos({
             fps: result.fps,
             bytes: result.bytes,
             sha256: result.sha256,
+            ...(result.uhd
+              ? {
+                  uhd: {
+                    filename: uhdFilename,
+                    url: `/media/${uhdFilename}`,
+                    width: result.uhd.width,
+                    height: result.uhd.height,
+                    bytes: result.uhd.bytes,
+                    sha256: result.uhd.sha256,
+                  },
+                }
+              : {}),
             poster: {
               ...result.poster,
               filename: posterFilename,
@@ -417,8 +502,8 @@ export function mountVideos({
         job.fields = req.body;
         validate(job.userId, job.fields);
         job.profile = req.body.profile || 'economy';
-        if (!['economy', 'quality'].includes(job.profile))
-          throw fail(400, 'Choose Economy or Quality video optimization');
+        if (!['economy', 'quality', 'uhd'].includes(job.profile))
+          throw fail(400, 'Choose Economy, Quality or 4K video optimization');
         job.name = req.file.originalname.slice(0, 200);
         job.source = req.file.path;
         job.status = 'queued';

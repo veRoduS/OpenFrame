@@ -4,6 +4,10 @@ The Pi agent and Android TV app share this player version. Server versions are
 tracked independently in the root `CHANGELOG.md`. Earlier combined history also
 remains in that file.
 
+## [0.15.12] - 2027-01-02
+
+- Players download 4K media copies on 4K-capable screens and fall back to 1080p
+
 ## [0.15.11] - 2026-12-30
 
 - Recover Android TV playback without kiosk mode, retry failed startups, reload a frozen page, and reduce main-thread and flash-storage load

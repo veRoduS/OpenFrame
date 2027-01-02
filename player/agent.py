@@ -18,11 +18,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '0.15.11'
+VERSION = '0.15.12'
 JSON_LIMIT = 4 * 1024 * 1024
 MEDIA_LIMIT = 25 * 1024 * 1024
 CACHE_LIMIT = 256 * 1024 * 1024
 MEDIA_NAME = r'[a-f0-9-]{36}\.(?:webp|mp4|woff2|woff|ttf|otf)'
+
+DRM_ROOT = Path('/sys/class/drm')
+UHD_WIDTH = 3840
 
 HOSTED_SERVER_CODE = '1962'
 HOSTED_SERVER_ORIGIN = 'https://openframe.blackfalcon.cloud'
@@ -39,6 +42,44 @@ def normalize_server(value):
     if parsed.port is not None and not 1 <= parsed.port <= 65535:
         raise ValueError('Invalid server port')
     return value.rstrip('/')
+
+
+def uhd_display(root=DRM_ROOT):
+    """True when a connected HDMI output prefers a 4K mode.
+
+    The kernel lists only modes the board can drive, with the preferred mode
+    first, so a Pi Zero 2 W on a 4K TV reports 1080p here.
+    """
+    try:
+        for connector in sorted(root.glob('card*-HDMI-A-*')):
+            try:
+                if (connector / 'status').read_text().strip() != 'connected':
+                    continue
+                first = (connector / 'modes').read_text().split('\n', 1)[0]
+            except OSError:
+                continue
+            match = re.fullmatch(r'(\d+)x(\d+)[a-z]*', first.strip())
+            if match and max(int(match[1]), int(match[2])) >= UHD_WIDTH:
+                return True
+    except OSError:
+        pass
+    return False
+
+
+def choose_variants(assets, uhd):
+    """Swap in 4K image copies on 4K screens; drop the offer everywhere else.
+
+    Pi boards lack hardware decoding for 4K H.264, so videos always use the
+    standard copy here.
+    """
+    chosen = []
+    for asset in assets:
+        offer = asset.get('uhd')
+        asset = {key: value for key, value in asset.items() if key != 'uhd'}
+        if uhd and isinstance(offer, dict) and asset.get('kind', 'image') == 'image':
+            asset.update({key: offer[key] for key in ('filename', 'url', 'bytes', 'sha256', 'width', 'height') if key in offer})
+        chosen.append(asset)
+    return chosen
 
 
 class SameOriginRedirects(urllib.request.HTTPRedirectHandler):
@@ -140,6 +181,10 @@ class Agent:
         self.cache.mkdir(parents=True, exist_ok=True)
         (self.cache / 'media').mkdir(exist_ok=True)
         self.allow_reboot = allow_reboot
+        # Optional override; otherwise detect a 4K screen on each sync.
+        self.uhd_media = config.get('uhdMedia')
+        if self.uhd_media is not None and not isinstance(self.uhd_media, bool):
+            raise ValueError('uhdMedia must be true or false')
         self.credentials = read_json(self.cache / 'identity.json', {})
         if self.credentials.get('server') != self.server:
             self.credentials = {}
@@ -307,7 +352,17 @@ class Agent:
             command = response.get('command')
             force_refresh = command and command['type'] == 'refresh' and command['id'] != self.state.get('commandAck')
             verify = self.verified_revision != manifest['revision'] or force_refresh
-            self.prepare_cache(manifest['assets'])
+            uhd = self.uhd_media if self.uhd_media is not None else uhd_display()
+            offered = manifest['assets']
+            manifest['assets'] = choose_variants(offered, uhd)
+            try:
+                self.prepare_cache(manifest['assets'])
+            except ValueError:
+                if not uhd:
+                    raise
+                # 4K copies are optional; fall back to the standard set before giving up.
+                manifest['assets'] = choose_variants(offered, False)
+                self.prepare_cache(manifest['assets'])
             for asset in manifest['assets']:
                 if verify or not (self.cache / 'media' / asset['filename']).is_file():
                     self.download(asset)

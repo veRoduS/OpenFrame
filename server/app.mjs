@@ -49,6 +49,12 @@ const hash = (value) => createHash('sha256').update(value).digest('hex');
 const { version } = packageInfo;
 const secret = () => randomBytes(32).toString('hex');
 const fail = (status, message) => Object.assign(new Error(message), { status });
+// Standard copies fit 1920 px; 4K slides can also send a 3840 px copy to 4K screens.
+const IMAGE_LONG_SIDE = 1920;
+const IMAGE_UHD_LONG_SIDE = 3840;
+/** Every media file an asset owns: the file itself, a video poster and any 4K copy. */
+const assetFiles = (asset) =>
+  [asset.filename, asset.poster?.filename, asset.uhd?.filename].filter(Boolean);
 
 export function createApp({
   dataDir = process.env.DATA_DIR || './data',
@@ -1226,7 +1232,8 @@ export function createApp({
         for (const asset of created) {
           try {
             remove('asset', asset.id);
-            unlinkSync(path.join(root, 'media', asset.filename));
+            for (const name of assetFiles(asset))
+              unlinkSync(path.join(root, 'media', name));
           } catch {
             /* Best effort cleanup. */
           }
@@ -1325,9 +1332,9 @@ export function createApp({
       db.exec('ROLLBACK TO slide_delete; RELEASE slide_delete');
       throw error;
     }
-    for (const asset of orphaned)
+    for (const name of orphaned.flatMap(assetFiles))
       try {
-        unlinkSync(path.join(root, 'media', asset.filename));
+        unlinkSync(path.join(root, 'media', name));
       } catch (error) {
         if (error.code !== 'ENOENT')
           console.error('Imported image file could not be removed', error);
@@ -1763,9 +1770,19 @@ export function createApp({
         item.slide.layers.map((layer) => layer.fontId).filter(Boolean),
       ),
     );
+    // A 4K copy travels only with 4K slides, so 1080p playlists download nothing new.
+    const uhdIds = new Set(
+      items
+        .filter((item) => item.slide.uhd)
+        .flatMap((item) => item.slide.layers.map((layer) => layer.assetId)),
+    );
     const assets = [...mediaIds].flatMap((id) => {
-      const asset = allRecords('asset').find((item) => item.id === id);
+      let asset = allRecords('asset').find((item) => item.id === id);
       if (!asset) throw fail(404, 'Referenced media not found');
+      if (asset.uhd && !uhdIds.has(id)) {
+        const { uhd: _uhd, ...standard } = asset;
+        asset = standard;
+      }
       return asset.kind === 'video'
         ? [asset, { id: `${asset.id}-poster`, kind: 'image', ...asset.poster }]
         : [asset];
@@ -2233,39 +2250,54 @@ export function createApp({
     slideGrants,
     options = {},
   ) {
-    let buffer, info;
+    let buffer, info, uhd;
     try {
       const source = sharp(input, {
         limitInputPixels: false,
         animated: true,
       });
       const metadata = await source.metadata();
-      const result = await source
-        .rotate()
-        .resize({
-          width: 1920,
-          height: 1920,
-          fit: 'inside',
-          withoutEnlargement: true,
-        })
-        .webp({
-          quality: 88,
-          effort: 4,
-          loop: metadata.loop ?? 0,
-          ...(metadata.delay ? { delay: metadata.delay } : {}),
-        })
-        .toBuffer({ resolveWithObject: true });
+      const encode = (size) =>
+        sharp(input, { limitInputPixels: false, animated: true })
+          .rotate()
+          .resize({
+            width: size,
+            height: size,
+            fit: 'inside',
+            withoutEnlargement: true,
+          })
+          .webp({
+            quality: 88,
+            effort: 4,
+            loop: metadata.loop ?? 0,
+            ...(metadata.delay ? { delay: metadata.delay } : {}),
+          })
+          .toBuffer({ resolveWithObject: true });
+      const result = await encode(IMAGE_LONG_SIDE);
       buffer = result.data;
       info = result.info;
+      // 4K slides use a second, larger copy on 4K screens. Skip it when the
+      // source adds nothing over the standard copy, and for animations, which
+      // would multiply player memory for little visible gain.
+      const sourceLong = Math.max(metadata.width || 0, metadata.height || 0);
+      if ((metadata.pages || 1) === 1 && sourceLong > IMAGE_LONG_SIDE)
+        uhd = await encode(IMAGE_UHD_LONG_SIDE);
     } catch {
       throw fail(400, 'Use a valid image under 15 MB');
     }
     const id = randomUUID();
     const filename = `${id}.webp`;
+    const uhdFilename = uhd ? `${randomUUID()}.webp` : null;
     if (folderId) requireRecord('folder', folderId);
-    writeFileSync(path.join(root, 'media', filename), buffer);
+    const written = [];
     let asset;
     try {
+      writeFileSync(path.join(root, 'media', filename), buffer);
+      written.push(filename);
+      if (uhd) {
+        writeFileSync(path.join(root, 'media', uhdFilename), uhd.data);
+        written.push(uhdFilename);
+      }
       db.exec('SAVEPOINT image_asset');
       try {
         asset = put('asset', {
@@ -2277,6 +2309,18 @@ export function createApp({
           bytes: buffer.length,
           sha256: hash(buffer),
           url: `/media/${filename}`,
+          ...(uhd
+            ? {
+                uhd: {
+                  filename: uhdFilename,
+                  url: `/media/${uhdFilename}`,
+                  width: uhd.info.width,
+                  height: uhd.info.height,
+                  bytes: uhd.data.length,
+                  sha256: hash(uhd.data),
+                },
+              }
+            : {}),
           tags: [],
           folderId,
           createdAt: new Date().toISOString(),
@@ -2292,12 +2336,16 @@ export function createApp({
         throw error;
       }
     } catch (error) {
-      try {
-        unlinkSync(path.join(root, 'media', filename));
-      } catch (cleanupError) {
-        if (cleanupError.code !== 'ENOENT')
-          console.error('Unused image file could not be removed', cleanupError);
-      }
+      for (const name of written)
+        try {
+          unlinkSync(path.join(root, 'media', name));
+        } catch (cleanupError) {
+          if (cleanupError.code !== 'ENOENT')
+            console.error(
+              'Unused image file could not be removed',
+              cleanupError,
+            );
+        }
       throw error;
     }
     return asset;
@@ -2479,12 +2527,9 @@ export function createApp({
       throw error;
     }
     if (patch.action === 'delete')
-      for (const a of assets.flatMap((asset) => [
-        asset,
-        ...(asset.poster ? [asset.poster] : []),
-      ])) {
+      for (const name of assets.flatMap(assetFiles)) {
         try {
-          unlinkSync(path.join(root, 'media', a.filename));
+          unlinkSync(path.join(root, 'media', name));
         } catch (error) {
           if (error.code !== 'ENOENT')
             console.error('Unused media file could not be removed', error);
@@ -2502,10 +2547,8 @@ export function createApp({
           .prepare('SELECT 1 FROM custom_fonts WHERE filename=?')
           .get(req.params.filename);
         if (font) return next();
-        const asset = allRecords('asset').find(
-          (a) =>
-            a.filename === req.params.filename ||
-            a.poster?.filename === req.params.filename,
+        const asset = allRecords('asset').find((a) =>
+          assetFiles(a).includes(req.params.filename),
         );
         if (!asset || !accounts.canViewAsset(user, asset.id))
           return res.status(404).json({ error: 'Not found' });
@@ -2516,7 +2559,11 @@ export function createApp({
           return res.status(403).json({ error: 'Approval required' });
         const p = get('playlist', req.device.playlistId || '');
         if (
-          !p?.published?.assets.some((a) => a.filename === req.params.filename)
+          !p?.published?.assets.some(
+            (a) =>
+              a.filename === req.params.filename ||
+              a.uhd?.filename === req.params.filename,
+          )
         )
           return res.status(403).json({ error: 'Asset not assigned' });
         next();

@@ -144,6 +144,8 @@ export type Slide = LibraryOrganization & {
   width: number;
   height: number;
   background: string;
+  /** 4K slide: same layout, with 4K media copies sent to 4K screens. */
+  uhd?: boolean;
   layers: Layer[];
   updatedAt?: string;
 };
@@ -224,7 +226,16 @@ export type Asset = {
   mime?: string;
   durationMs?: number;
   fps?: number;
-  profile?: 'economy' | 'quality';
+  profile?: 'economy' | 'quality' | 'uhd';
+  /** A 4K copy, kept when the upload was larger than 1080p. */
+  uhd?: {
+    filename: string;
+    url: string;
+    bytes: number;
+    sha256: string;
+    width: number;
+    height: number;
+  };
   poster?: {
     filename: string;
     url: string;

@@ -8,7 +8,7 @@ export type MediaUploadBatch = (
   files: File[],
   folderId?: string | null,
   shareWithSlideId?: string,
-  profile?: 'economy' | 'quality',
+  profile?: 'economy' | 'quality' | 'uhd',
 ) => Promise<void>;
 type Job = {
   name: string;
@@ -35,7 +35,7 @@ async function sendVideo(
   file: File,
   folderId: string | null,
   shareWithSlideId: string | undefined,
-  profile: 'economy' | 'quality',
+  profile: 'economy' | 'quality' | 'uhd',
   signal: AbortSignal,
   progress: (value: number, processing?: boolean) => void,
 ): Promise<Asset> {

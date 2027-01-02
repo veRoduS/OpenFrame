@@ -16,6 +16,7 @@
 - [User guide](user-guide.md): slide/media editing, playlists, schedules, widgets, and screens.
 - [Split header widget cards](widget-cards.md): metric, radial, sparkline, mini-table, and breakdown styles with live feed bindings.
 - [Cached video](video-support.md): upload profiles, local playback, storage limits, and Onn acceptance.
+- [4K slides](4k-slides.md): marking slides 4K, 4K media copies, and which players use them.
 - [Server operations](operations.md): configuration, backup/restore, upgrades, rollback, and troubleshooting.
 - [Container images](container-images.md): milestone GHCR publishing, prebuilt Compose stack, and ARM64 Pi requirements.
 - [Raspberry Pi installation](player-installation.md): dedicated Pi setup, first boot, image customization, pairing, and local playback.

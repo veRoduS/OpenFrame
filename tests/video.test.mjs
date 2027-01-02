@@ -500,3 +500,100 @@ void test(
     );
   },
 );
+
+void test(
+  'the 4K profile makes a 1080p copy for every screen and a 4K copy for large sources',
+  { skip: !hasFFmpeg },
+  async (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'openframe-video-uhd-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const make = (name, size) => {
+      const input = path.join(dir, name);
+      execFileSync('ffmpeg', [
+        '-v',
+        'error',
+        '-nostdin',
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        `color=size=${size}:rate=24`,
+        '-t',
+        '0.25',
+        '-c:v',
+        'libx264',
+        '-preset',
+        'ultrafast',
+        '-threads',
+        '2',
+        input,
+      ]);
+      return input;
+    };
+    const signal = new AbortController().signal;
+    const large = await processVideo({
+      source: make('large.mp4', '3840x2160'),
+      directory: dir,
+      profile: 'uhd',
+      signal,
+    });
+    assert.equal(large.width, 1920);
+    assert.equal(large.height, 1080);
+    assert.equal(large.uhd.width, 3840);
+    assert.equal(large.uhd.height, 2160);
+    assert.match(large.uhd.sha256, /^[a-f0-9]{64}$/);
+    assert.notEqual(large.uhd.videoPath, large.videoPath);
+    // A source no larger than 1080p has nothing to add at 4K.
+    const small = await processVideo({
+      source: make('small.mp4', '1280x720'),
+      directory: dir,
+      profile: 'uhd',
+      signal,
+    });
+    assert.equal(small.width, 1280);
+    assert.equal(small.uhd, undefined);
+  },
+);
+
+void test('4K video uploads store the 4K copy beside the 1080p file and delete both', async (t) => {
+  const { admin, dir } = await fixture(t, {
+    videoProcessor: async (options) => {
+      assert.equal(options.profile, 'uhd');
+      const result = await fakeProcessor(options);
+      const uhdPath = path.join(options.directory, 'playback-uhd.mp4');
+      writeFileSync(uhdPath, 'a synthetic 4K payload');
+      return {
+        ...result,
+        uhd: {
+          videoPath: uhdPath,
+          width: 3840,
+          height: 2160,
+          ...(await fileMetadata(uhdPath)),
+        },
+      };
+    },
+  });
+  const started = await admin(
+    '/api/videos',
+    'POST',
+    upload(undefined, { profile: 'uhd' }),
+  );
+  assert.equal(started.status, 202);
+  const job = await finish(admin, started.data.id);
+  assert.equal(job.status, 'done');
+  const { asset } = job;
+  assert.equal(asset.profile, 'uhd');
+  assert.equal(asset.uhd.width, 3840);
+  assert.equal(asset.uhd.url, `/media/${asset.uhd.filename}`);
+  assert.ok(existsSync(path.join(dir, 'media', asset.uhd.filename)));
+  await admin('/api/assets/batch', 'POST', {
+    ids: [asset.id],
+    action: 'delete',
+  });
+  for (const name of [
+    asset.filename,
+    asset.poster.filename,
+    asset.uhd.filename,
+  ])
+    assert.equal(existsSync(path.join(dir, 'media', name)), false);
+});

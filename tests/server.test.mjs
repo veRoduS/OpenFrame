@@ -1492,6 +1492,90 @@ void test('media is validated, re-encoded, and restricted to assigned players', 
   );
 });
 
+void test('large images keep a 4K copy that only 4K slides send to assigned players', async (t) => {
+  const { request, dir } = await fixture(t);
+  const png = await sharp({
+    create: { width: 4000, height: 2250, channels: 3, background: '#336699' },
+  })
+    .png()
+    .toBuffer();
+  const form = new FormData();
+  form.append('file', new Blob([png]), 'wide.png');
+  const asset = (await request('/api/assets', 'POST', form)).data;
+  assert.equal(asset.width, 1920);
+  assert.equal(asset.uhd.width, 3840);
+  assert.equal(asset.uhd.height, 2160);
+  assert.match(asset.uhd.sha256, /^[a-f0-9]{64}$/);
+  assert.notEqual(asset.uhd.filename, asset.filename);
+  assert.equal((await request(asset.uhd.url)).status, 200);
+  // Small sources and animations get no 4K copy.
+  const small = (await uploadImage(request, 'small.png')).data;
+  assert.equal(small.uhd, undefined);
+
+  const enrollment = (
+    await request('/api/player/enroll', 'POST', { name: 'TV' }, false)
+  ).data;
+  const headers = { Authorization: `Bearer ${enrollment.token}` };
+  await request(`/api/devices/${enrollment.id}/approve`, 'POST', {
+    code: enrollment.code,
+  });
+  const s = slideData();
+  s.layers[0].type = 'image';
+  s.layers[0].assetId = asset.id;
+  const slide = (await request('/api/slides', 'POST', s)).data;
+  const p = (
+    await request('/api/playlists', 'POST', {
+      name: 'Wide',
+      items: [{ slideId: slide.id, duration: 10 }],
+    })
+  ).data;
+  await request(`/api/playlists/${p.id}/publish`, 'POST');
+  await request(`/api/devices/${enrollment.id}`, 'PUT', {
+    name: 'TV',
+    playlistId: p.id,
+    blank: false,
+    rotation: 0,
+  });
+  const sync = async () =>
+    (await request('/api/player/sync', 'POST', {}, false, headers)).data
+      .manifest;
+  // A 1080p slide sends only the standard copy, and the 4K file stays private.
+  let manifest = await sync();
+  assert.equal(manifest.assets[0].uhd, undefined);
+  assert.equal(
+    (await request(asset.url, 'GET', undefined, false, headers)).status,
+    200,
+  );
+  assert.equal(
+    (await request(asset.uhd.url, 'GET', undefined, false, headers)).status,
+    403,
+  );
+  // Marking the slide 4K keeps its layout and adds the 4K copy to the manifest.
+  const updated = await request(`/api/slides/${slide.id}`, 'PUT', {
+    ...s,
+    uhd: true,
+  });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.data.uhd, true);
+  assert.equal(updated.data.width, 1920);
+  await request(`/api/playlists/${p.id}/publish`, 'POST');
+  manifest = await sync();
+  assert.equal(manifest.items[0].slide.uhd, true);
+  assert.deepEqual(manifest.assets[0].uhd, asset.uhd);
+  assert.equal(
+    (await request(asset.uhd.url, 'GET', undefined, false, headers)).status,
+    200,
+  );
+  // Deleting the media removes both copies.
+  assert.ok(existsSync(path.join(dir, 'media', asset.uhd.filename)));
+  await request('/api/assets/batch', 'POST', {
+    ids: [asset.id],
+    action: 'delete',
+  });
+  assert.equal(existsSync(path.join(dir, 'media', asset.filename)), false);
+  assert.equal(existsSync(path.join(dir, 'media', asset.uhd.filename)), false);
+});
+
 void test('deleting referenced media leaves placeholders in slides and publications', async (t) => {
   const { request, db } = await fixture(t);
   const asset = (await uploadImage(request, 'removed.png')).data;
