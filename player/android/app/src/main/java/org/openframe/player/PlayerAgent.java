@@ -49,6 +49,9 @@ final class PlayerAgent {
     void setNotice(java.util.function.Supplier<String> value) { notice = value == null ? () -> null : value; }
     private boolean connected;
     private long lastContact;
+    /** Whether this screen can show 4K images, set by the activity from the display. */
+    private volatile boolean uhdImages;
+    void setUhdImages(boolean value) { uhdImages = value; }
 
     PlayerAgent(File root, String server, String name, String version) throws Exception {
         this(root, server, name, version, "");
@@ -228,41 +231,17 @@ final class PlayerAgent {
             int schemaVersion = manifest.getInt("schemaVersion");
             if (schemaVersion != 1 && schemaVersion != 2 && schemaVersion != 3 && schemaVersion != 4 && schemaVersion != 5) throw new IOException("Unsupported playlist schema");
             nextRevision = manifest.getString("revision");
-            JSONArray assets = manifest.getJSONArray("assets");
+            JSONArray offered = manifest.getJSONArray("assets");
+            boolean images = uhdImages;
+            JSONArray assets = chooseVariants(offered, images);
+            manifest.put("assets", assets);
             boolean verify = !nextRevision.equals(verifiedRevision) || execute;
-            // Remove leftovers from failed downloads and publications no longer active.
-            Set<String> keep = new HashSet<>();
-            if (oldManifest != null) {
-                JSONArray old = oldManifest.getJSONArray("assets");
-                for (int i = 0; i < old.length(); i++) keep.add(old.getJSONObject(i).getString("filename"));
-            }
-            for (int i = 0; i < assets.length(); i++) {
-                validateAsset(assets.getJSONObject(i));
-                keep.add(assets.getJSONObject(i).getString("filename"));
-            }
-            File[] files = media.listFiles();
-            if (files != null) for (File file : files) if (!keep.contains(file.getName())) Files.deleteIfExists(file.toPath());
-            long used = 0, needed = 0;
-            files = media.listFiles();
-            if (files != null) for (File file : files) used += file.length();
-            for (int i = 0; i < assets.length(); i++) {
-                JSONObject asset = assets.getJSONObject(i);
-                if (!new File(media, asset.getString("filename")).isFile()) needed += asset.optLong("bytes", IMAGE_LIMIT);
-            }
-            if (used + needed > CACHE_LIMIT || needed > media.getUsableSpace()) {
-                // The outgoing and incoming publications do not fit together. Rather
-                // than holding the old one forever, release media only it uses, as
-                // long as the new publication fits on its own.
-                Set<String> next = new HashSet<>();
-                for (int i = 0; i < assets.length(); i++) next.add(assets.getJSONObject(i).getString("filename"));
-                files = media.listFiles();
-                used = 0;
-                if (files != null) for (File file : files) {
-                    if (!next.contains(file.getName())) Files.deleteIfExists(file.toPath());
-                    else used += file.length();
-                }
-                if (used + needed > CACHE_LIMIT || needed > media.getUsableSpace())
-                    throw new IOException("Media cache full; keeping the current publication");
+            if (!makeRoom(assets, oldManifest)) {
+                // 4K copies are optional; try the standard set before giving up.
+                if (!images) throw new IOException("Media cache full; keeping the current publication");
+                assets = chooseVariants(offered, false);
+                manifest.put("assets", assets);
+                if (!makeRoom(assets, oldManifest)) throw new IOException("Media cache full; keeping the current publication");
             }
             for (int i = 0; i < assets.length(); i++) {
                 checkInterrupted();
@@ -282,6 +261,63 @@ final class PlayerAgent {
         verifiedRevision = nextRevision;
         error = execute && "reboot".equals(command.optString("type"))
                 ? "Remote reboot is unavailable on Android TV; restart using Android settings." : null;
+    }
+
+    /**
+     * Swaps in 4K image copies when this screen can use them and drops every other
+     * 4K offer, so the page and cache only ever see one file per asset.
+     */
+    static JSONArray chooseVariants(JSONArray offered, boolean images) throws Exception {
+        JSONArray chosen = new JSONArray();
+        for (int i = 0; i < offered.length(); i++) {
+            JSONObject asset = new JSONObject(offered.getJSONObject(i).toString());
+            Object offer = asset.remove("uhd");
+            if (offer instanceof JSONObject && images && "image".equals(asset.optString("kind", "image"))) {
+                JSONObject uhd = (JSONObject) offer;
+                for (String key : new String[]{"filename", "url", "bytes", "sha256", "width", "height"})
+                    if (uhd.has(key)) asset.put(key, uhd.get(key));
+            }
+            chosen.put(asset);
+        }
+        return chosen;
+    }
+
+    /** Removes stale files and reports whether the incoming publication fits. */
+    private boolean makeRoom(JSONArray assets, JSONObject oldManifest) throws Exception {
+        // Remove leftovers from failed downloads and publications no longer active.
+        Set<String> keep = new HashSet<>();
+        if (oldManifest != null) {
+            JSONArray old = oldManifest.getJSONArray("assets");
+            for (int i = 0; i < old.length(); i++) keep.add(old.getJSONObject(i).getString("filename"));
+        }
+        for (int i = 0; i < assets.length(); i++) {
+            validateAsset(assets.getJSONObject(i));
+            keep.add(assets.getJSONObject(i).getString("filename"));
+        }
+        File[] files = media.listFiles();
+        if (files != null) for (File file : files) if (!keep.contains(file.getName())) Files.deleteIfExists(file.toPath());
+        long used = 0, needed = 0;
+        files = media.listFiles();
+        if (files != null) for (File file : files) used += file.length();
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.getJSONObject(i);
+            if (!new File(media, asset.getString("filename")).isFile()) needed += asset.optLong("bytes", IMAGE_LIMIT);
+        }
+        if (used + needed > CACHE_LIMIT || needed > media.getUsableSpace()) {
+            // The outgoing and incoming publications do not fit together. Rather
+            // than holding the old one forever, release media only it uses, as
+            // long as the new publication fits on its own.
+            Set<String> next = new HashSet<>();
+            for (int i = 0; i < assets.length(); i++) next.add(assets.getJSONObject(i).getString("filename"));
+            files = media.listFiles();
+            used = 0;
+            if (files != null) for (File file : files) {
+                if (!next.contains(file.getName())) Files.deleteIfExists(file.toPath());
+                else used += file.length();
+            }
+            return used + needed <= CACHE_LIMIT && needed <= media.getUsableSpace();
+        }
+        return true;
     }
 
     static void mergeWeather(JSONObject next, JSONObject previous) throws Exception {

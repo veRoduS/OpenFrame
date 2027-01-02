@@ -2,6 +2,10 @@
 
 Versions follow the project's [milestone policy](docs/releases.md), not feature-based SemVer increments. Entries are local development history unless identified by a published Git tag/release. No historical release dates or GitHub publications are implied.
 
+## [0.38.1] - 2027-01-02
+
+- Opt-in 4K slides: 4K image copies sent only to 4K screens
+
 ## [0.38.0] - 2026-12-31
 
 - Production-ready web app: Home overview, unified libraries, reworked Screens, Settings and editors, search, templates, restyled sign-in

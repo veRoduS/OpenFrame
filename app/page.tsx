@@ -3811,6 +3811,15 @@ function Editor({
   const dirty = JSON.stringify(slide) !== saved;
   const current = slide.layers.find((l) => l.id === selected);
   const currentAsset = assets.find((asset) => asset.id === current?.assetId);
+  // Images on a 4K slide that can only be sent at 1080p.
+  const missingUhd = slide.uhd
+    ? slide.layers.filter(
+        (layer) =>
+          layer.type === 'image' &&
+          !layer.removedMedia &&
+          !assets.find((asset) => asset.id === layer.assetId)?.uhd,
+      ).length
+    : 0;
   const navigation = useUnsavedNavigation(dirty, onClose);
   function showProperties() {
     setMobilePanel('properties');
@@ -4257,18 +4266,34 @@ function Editor({
             <legend>Slide</legend>
             <select
               aria-label="Slide orientation"
-              value={slide.width > slide.height ? 'landscape' : 'portrait'}
-              onChange={(e) =>
+              title="4K slides keep the same layout and send 4K copies of their images to 4K screens. Other screens, and all videos, use the 1080p copy."
+              value={`${slide.width > slide.height ? 'landscape' : 'portrait'}${slide.uhd ? '-4k' : ''}`}
+              onChange={(e) => {
+                const portrait = e.target.value.startsWith('portrait');
+                const { uhd: _uhd, ...rest } = slide;
                 change({
-                  ...slide,
-                  width: e.target.value === 'portrait' ? 1080 : 1920,
-                  height: e.target.value === 'portrait' ? 1920 : 1080,
-                })
-              }
+                  ...rest,
+                  width: portrait ? 1080 : 1920,
+                  height: portrait ? 1920 : 1080,
+                  ...(e.target.value.endsWith('-4k') ? { uhd: true } : {}),
+                });
+              }}
             >
               <option value="landscape">Landscape · 16:9</option>
               <option value="portrait">Portrait · 9:16</option>
+              <option value="landscape-4k">Landscape 4K · 3840×2160</option>
+              <option value="portrait-4k">Portrait 4K · 2160×3840</option>
             </select>
+            {slide.uhd && missingUhd > 0 && (
+              <span
+                className="slide-uhd-note"
+                role="note"
+                title="These were uploaded at 1080p or smaller, so 4K screens show them at 1080p. Upload the original files again to get 4K copies."
+              >
+                {missingUhd} {missingUhd === 1 ? 'image' : 'images'} without 4K
+                copy
+              </span>
+            )}
             <label className="editor-background">
               Background
               <input

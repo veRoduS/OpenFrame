@@ -131,6 +131,8 @@ Video sources are limited to 100 MiB and 60 seconds. One worker optimizes up to 
 
 A `video` layer uses `assetId` and the existing image fit/crop fields. A slide permits one nonremoved video. Video assets add `kind:"video"`, `mime:"video/mp4"`, `durationMs`, `fps`, `profile`, and `poster:{filename,url,bytes,sha256,width,height}`. Legacy assets without `kind` remain images. Manifests list each poster as a separate image asset with ID `<video-id>-poster` so agents verify/cache both files. Video publications use schema 5 and require player 0.10.15+. Existing publications retain schemas 2/3/4 as appropriate. Playback loops silently for the item duration and uses cuts for transitions involving video. Media deletion also removes the poster and preserves a removed-media placeholder.
 
+A slide may set `uhd: true` (a 4K slide; layout is unchanged). Non-animated images uploaded larger than 1920 px carry `uhd:{filename,url,bytes,sha256,width,height}` for a copy of up to 3840 px. Manifests include that `uhd` offer only on images used by a 4K slide; players that can use it replace the image's file fields with it, and others ignore it. Videos have no 4K copy. Players may fetch a `uhd` file only while it is in their published manifest. Deleting media removes its 4K copy. See [4K slides](4k-slides.md).
+
 ## Shapes and stock quotes
 
 Shape layers use `type:"shape"` and `shape:{kind:"rectangle"|"circle",fill,fillEnabled?,outline,outlineWidth,cornerRadius}`. Paint colors are six-digit hex; outline width is 0–100 source-slide pixels, radius is 0–1000, and fill is enabled by default. Radius and outline geometry clamp to the layer bounds. A shape configuration is required for shape layers.

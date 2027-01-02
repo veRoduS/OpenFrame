@@ -1,0 +1,41 @@
+name: Android 4K display probe
+
+# Builds the standalone diagnostic APK only. It is debug-signed, never published,
+# and does not touch the player's release signing or the android-releases branch.
+on:
+  push:
+    paths: ['player/android-display-probe/**', '.github/workflows/display-probe.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build display probe APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Generate 4K test videos
+        run: player/android-display-probe/make-test-videos.sh
+      - name: Build debug APK
+        working-directory: player/android-display-probe
+        run: ./gradlew --no-daemon --max-workers=2 assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openframe-4k-probe
+          path: player/android-display-probe/app/build/outputs/apk/debug/*.apk
+          retention-days: 30

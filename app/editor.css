@@ -402,3 +402,13 @@
 .audit-table td small {
   color: var(--of-text-muted);
 }
+
+.slide-editor .slide-uhd-note {
+  align-self: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff4d6;
+  color: #6b4b00;
+  font-size: 12px;
+  white-space: nowrap;
+}

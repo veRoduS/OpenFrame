@@ -895,8 +895,10 @@ export function MediaLibrary({
                       src={a.kind === 'video' ? a.poster?.url : a.url}
                       alt={a.name}
                     />
-                    {a.kind === 'video' && (
-                      <span className="media-video-badge">VIDEO</span>
+                    {(a.kind === 'video' || a.uhd) && (
+                      <span className="media-video-badge">
+                        {a.kind === 'video' ? 'VIDEO' : '4K'}
+                      </span>
                     )}
                   </button>
                   <div className="media-entry-info">

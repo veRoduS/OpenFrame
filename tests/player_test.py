@@ -141,6 +141,58 @@ class PlayerTests(unittest.TestCase):
             restarted.download(video)
             restarted.download(sidecar)
 
+    def uhd_image(self, standard, large):
+        image = self.asset(standard, 'cccccccc-cccc-cccc-cccc-cccccccccccc.webp')
+        image.update(id='photo', kind='image', width=1920, height=1080)
+        offer = self.asset(large, 'dddddddd-dddd-dddd-dddd-dddddddddddd.webp')
+        image['uhd'] = {key: offer[key] for key in ('filename', 'url', 'bytes', 'sha256')}
+        image['uhd'].update(width=3840, height=2160)
+        return image
+
+    def test_uhd_display_reads_the_preferred_mode_of_connected_hdmi_outputs(self):
+        root = Path(self.tmp.name) / 'drm'
+        for name, status, modes in (('card1-HDMI-A-1', 'disconnected', '3840x2160\n'), ('card1-HDMI-A-2', 'connected', '1920x1080\n3840x2160\n')):
+            (root / name).mkdir(parents=True)
+            (root / name / 'status').write_text(status + '\n')
+            (root / name / 'modes').write_text(modes)
+        self.assertFalse(module.uhd_display(root))
+        (root / 'card1-HDMI-A-2' / 'modes').write_text('3840x2160\n1920x1080\n')
+        self.assertTrue(module.uhd_display(root))
+        self.assertFalse(module.uhd_display(Path(self.tmp.name) / 'missing'))
+
+    def test_4k_screens_download_4k_image_copies_and_others_keep_the_standard_copy(self):
+        standard, large = b'standard image', b'a much larger 4K image'
+        image = self.uhd_image(standard, large)
+        video = self.asset(b'clip')
+        video['uhd'] = dict(image['uhd'], filename='eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee.mp4', url='/media/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee.mp4')
+        response = self.response('uhd', [image, video])
+        with patch.object(module, 'uhd_display', return_value=True), patch.object(self.agent, 'request', return_value=json.loads(json.dumps(response))), \
+                patch.object(self.agent.opener, 'open', side_effect=[io.BytesIO(large), io.BytesIO(b'clip')]):
+            self.agent.sync()
+        chosen = self.agent.state['manifest']['assets']
+        self.assertEqual(chosen[0]['filename'], image['uhd']['filename'])
+        self.assertEqual((chosen[0]['width'], chosen[0]['height']), (3840, 2160))
+        # Only images swap, even if a video carries an offer.
+        self.assertEqual(chosen[1]['filename'], video['filename'])
+        self.assertNotIn('uhd', chosen[0])
+        other = module.Agent({**self.config, 'uhdMedia': False}, tempfile.mkdtemp(dir=self.tmp.name))
+        other.credentials = self.agent.credentials
+        with patch.object(module, 'uhd_display', return_value=True), patch.object(other, 'request', return_value=json.loads(json.dumps(response))), \
+                patch.object(other.opener, 'open', side_effect=[io.BytesIO(standard), io.BytesIO(b'clip')]):
+            other.sync()
+        self.assertEqual(other.state['manifest']['assets'][0]['filename'], image['filename'])
+        with self.assertRaises(ValueError):
+            module.Agent({**self.config, 'uhdMedia': 'yes'}, self.tmp.name)
+
+    def test_4k_copies_fall_back_to_standard_copies_when_the_cache_is_full(self):
+        standard, large = b'standard image', b'a much larger 4K image'
+        image = self.uhd_image(standard, large)
+        response = self.response('uhd-full', [image])
+        with patch.object(module, 'CACHE_LIMIT', len(large) - 1), patch.object(module, 'uhd_display', return_value=True), \
+                patch.object(self.agent, 'request', return_value=response), patch.object(self.agent.opener, 'open', side_effect=[io.BytesIO(standard)]):
+            self.agent.sync()
+        self.assertEqual(self.agent.state['manifest']['assets'][0]['filename'], image['filename'])
+
     def test_download_reads_bounded_chunks_and_cleans_interruption_and_bad_checksums(self):
         data = b'x' * 200000
         class Chunks(io.BytesIO):
