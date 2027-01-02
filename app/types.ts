@@ -226,8 +226,8 @@ export type Asset = {
   mime?: string;
   durationMs?: number;
   fps?: number;
-  profile?: 'economy' | 'quality' | 'uhd';
-  /** A 4K copy, kept when the upload was larger than 1080p. */
+  profile?: 'economy' | 'quality';
+  /** A 4K image copy, kept when the upload was larger than 1920 px. */
   uhd?: {
     filename: string;
     url: string;

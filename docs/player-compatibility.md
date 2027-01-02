@@ -33,7 +33,7 @@ Server 0.13.3 and player 0.10.6 add font files as playlist assets. Standard-font
 
 Server 0.14.1 publishes playlist manifest schema 2, and player 0.10.8 understands removed-media placeholders on both Android and Pi. Update players to 0.10.8 before deleting media referenced by a published playlist; older players reject schema 2 manifests. Updated players continue to accept schema 1 manifests from older servers.
 
-Server 0.38.1 and player 0.15.12 add optional `uhd` offers to image and video assets used on 4K slides, and the slide `uhd` flag. The manifest schema is unchanged: older players ignore both and keep playing the standard copies. Updated players swap in a 4K copy only when their screen can use it. See [4K slides](4k-slides.md).
+Server 0.38.1 and player 0.15.12 add optional `uhd` offers to image assets used on 4K slides, and the slide `uhd` flag. The manifest schema is unchanged: older players ignore both and keep playing the standard copies. Updated players swap in a 4K copy only when their screen can use it. See [4K slides](4k-slides.md).
 
 The check requires a shared supported version between the server and each applicable player for each protocol. `androidUpdate.pi` must remain `[]` because the Pi does not install APKs. A support declaration change also requires a new review. Do not list support that the implementation does not provide.
 

@@ -3811,11 +3811,11 @@ function Editor({
   const dirty = JSON.stringify(slide) !== saved;
   const current = slide.layers.find((l) => l.id === selected);
   const currentAsset = assets.find((asset) => asset.id === current?.assetId);
-  // Media on a 4K slide that can only be sent at 1080p.
+  // Images on a 4K slide that can only be sent at 1080p.
   const missingUhd = slide.uhd
     ? slide.layers.filter(
         (layer) =>
-          ['image', 'video'].includes(layer.type) &&
+          layer.type === 'image' &&
           !layer.removedMedia &&
           !assets.find((asset) => asset.id === layer.assetId)?.uhd,
       ).length
@@ -4266,7 +4266,7 @@ function Editor({
             <legend>Slide</legend>
             <select
               aria-label="Slide orientation"
-              title="4K slides keep the same layout and send 4K copies of their media to 4K screens. Other screens get the 1080p copy."
+              title="4K slides keep the same layout and send 4K copies of their images to 4K screens. Other screens, and all videos, use the 1080p copy."
               value={`${slide.width > slide.height ? 'landscape' : 'portrait'}${slide.uhd ? '-4k' : ''}`}
               onChange={(e) => {
                 const portrait = e.target.value.startsWith('portrait');
@@ -4290,7 +4290,7 @@ function Editor({
                 role="note"
                 title="These were uploaded at 1080p or smaller, so 4K screens show them at 1080p. Upload the original files again to get 4K copies."
               >
-                {missingUhd} {missingUhd === 1 ? 'item' : 'items'} without 4K
+                {missingUhd} {missingUhd === 1 ? 'image' : 'images'} without 4K
                 copy
               </span>
             )}

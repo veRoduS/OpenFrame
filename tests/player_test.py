@@ -172,7 +172,7 @@ class PlayerTests(unittest.TestCase):
         chosen = self.agent.state['manifest']['assets']
         self.assertEqual(chosen[0]['filename'], image['uhd']['filename'])
         self.assertEqual((chosen[0]['width'], chosen[0]['height']), (3840, 2160))
-        # Videos stay on the standard copy on Pi boards.
+        # Only images swap, even if a video carries an offer.
         self.assertEqual(chosen[1]['filename'], video['filename'])
         self.assertNotIn('uhd', chosen[0])
         other = module.Agent({**self.config, 'uhdMedia': False}, tempfile.mkdtemp(dir=self.tmp.name))

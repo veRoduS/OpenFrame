@@ -4,7 +4,7 @@ Versions follow the project's [milestone policy](docs/releases.md), not feature-
 
 ## [0.38.1] - 2027-01-02
 
-- Opt-in 4K slides: 4K image and video copies sent only to 4K screens
+- Opt-in 4K slides: 4K image copies sent only to 4K screens
 
 ## [0.38.0] - 2026-12-31
 

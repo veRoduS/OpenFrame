@@ -24,8 +24,6 @@ final class PlayerAgent {
     static final String HOSTED_SERVER_ORIGIN = "https://openframe.blackfalcon.cloud";
     static final int JSON_LIMIT = 4 * 1024 * 1024;
     static final int IMAGE_LIMIT = 25 * 1024 * 1024;
-    /** A 4K video copy may be larger than standard media, up to the server's 4K budget. */
-    static final int UHD_VIDEO_LIMIT = 96 * 1024 * 1024;
     static final long CACHE_LIMIT = 256L * 1024 * 1024;
     final File directory;
     final File media;
@@ -51,9 +49,9 @@ final class PlayerAgent {
     void setNotice(java.util.function.Supplier<String> value) { notice = value == null ? () -> null : value; }
     private boolean connected;
     private long lastContact;
-    /** What this screen can show at 4K, set by the activity from the display and decoders. */
-    private volatile boolean uhdImages, uhdVideo;
-    void setUhd(boolean images, boolean video) { uhdImages = images; uhdVideo = images && video; }
+    /** Whether this screen can show 4K images, set by the activity from the display. */
+    private volatile boolean uhdImages;
+    void setUhdImages(boolean value) { uhdImages = value; }
 
     PlayerAgent(File root, String server, String name, String version) throws Exception {
         this(root, server, name, version, "");
@@ -234,14 +232,14 @@ final class PlayerAgent {
             if (schemaVersion != 1 && schemaVersion != 2 && schemaVersion != 3 && schemaVersion != 4 && schemaVersion != 5) throw new IOException("Unsupported playlist schema");
             nextRevision = manifest.getString("revision");
             JSONArray offered = manifest.getJSONArray("assets");
-            boolean images = uhdImages, video = uhdVideo;
-            JSONArray assets = chooseVariants(offered, images, video);
+            boolean images = uhdImages;
+            JSONArray assets = chooseVariants(offered, images);
             manifest.put("assets", assets);
             boolean verify = !nextRevision.equals(verifiedRevision) || execute;
             if (!makeRoom(assets, oldManifest)) {
                 // 4K copies are optional; try the standard set before giving up.
                 if (!images) throw new IOException("Media cache full; keeping the current publication");
-                assets = chooseVariants(offered, false, false);
+                assets = chooseVariants(offered, false);
                 manifest.put("assets", assets);
                 if (!makeRoom(assets, oldManifest)) throw new IOException("Media cache full; keeping the current publication");
             }
@@ -266,16 +264,15 @@ final class PlayerAgent {
     }
 
     /**
-     * Swaps in 4K copies this screen can use and drops every other 4K offer, so the
-     * page and cache only ever see one file per asset.
+     * Swaps in 4K image copies when this screen can use them and drops every other
+     * 4K offer, so the page and cache only ever see one file per asset.
      */
-    static JSONArray chooseVariants(JSONArray offered, boolean images, boolean video) throws Exception {
+    static JSONArray chooseVariants(JSONArray offered, boolean images) throws Exception {
         JSONArray chosen = new JSONArray();
         for (int i = 0; i < offered.length(); i++) {
             JSONObject asset = new JSONObject(offered.getJSONObject(i).toString());
             Object offer = asset.remove("uhd");
-            boolean isVideo = "video".equals(asset.optString("kind", "image"));
-            if (offer instanceof JSONObject && (isVideo ? video : images && "image".equals(asset.optString("kind", "image")))) {
+            if (offer instanceof JSONObject && images && "image".equals(asset.optString("kind", "image"))) {
                 JSONObject uhd = (JSONObject) offer;
                 for (String key : new String[]{"filename", "url", "bytes", "sha256", "width", "height"})
                     if (uhd.has(key)) asset.put(key, uhd.get(key));
@@ -321,10 +318,6 @@ final class PlayerAgent {
             return used + needed <= CACHE_LIMIT && needed <= media.getUsableSpace();
         }
         return true;
-    }
-
-    static long sizeLimit(JSONObject asset) {
-        return asset.optString("filename").endsWith(".mp4") ? UHD_VIDEO_LIMIT : IMAGE_LIMIT;
     }
 
     static void mergeWeather(JSONObject next, JSONObject previous) throws Exception {
@@ -376,13 +369,13 @@ final class PlayerAgent {
         String filename = asset.getString("filename");
         if (!filename.matches("[a-f0-9-]{36}\\.(webp|mp4|woff2|woff|ttf|otf)") || !asset.getString("url").equals("/media/" + filename)
                 || !asset.getString("sha256").matches("[a-f0-9]{64}")) throw new IOException("Invalid asset");
-        if (asset.has("bytes") && (asset.getLong("bytes") < 0 || asset.getLong("bytes") > sizeLimit(asset))) throw new IOException("Invalid media size");
+        if (asset.has("bytes") && (asset.getLong("bytes") < 0 || asset.getLong("bytes") > IMAGE_LIMIT)) throw new IOException("Invalid media size");
     }
 
     private void download(JSONObject asset) throws Exception {
         File target = new File(media, asset.getString("filename"));
         String checksum = asset.getString("sha256");
-        if (target.isFile() && target.length() <= sizeLimit(asset) && checksum.equals(hashFile(target))) return;
+        if (target.isFile() && target.length() <= IMAGE_LIMIT && checksum.equals(hashFile(target))) return;
         long used = 0;
         File[] files = media.listFiles();
         if (files != null) for (File file : files) used += file.length();
@@ -397,7 +390,7 @@ final class PlayerAgent {
                 while ((count = input.read(buffer)) != -1) {
                     checkInterrupted();
                     total += count;
-                    if (total > sizeLimit(asset) || used + total > CACHE_LIMIT || (asset.has("bytes") && total > asset.getLong("bytes"))) throw new IOException("Media cache full");
+                    if (total > IMAGE_LIMIT || used + total > CACHE_LIMIT || (asset.has("bytes") && total > asset.getLong("bytes"))) throw new IOException("Media cache full");
                     output.write(buffer, 0, count);
                 }
                 output.getFD().sync();

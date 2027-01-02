@@ -234,7 +234,7 @@ public final class PlayerActivity extends Activity {
                 // Report why the previous process ended (crash, WebView update, low memory) for the first hour.
                 ExitReasons.capture(getApplicationContext());
                 current.setNotice(ExitReasons::currentNote);
-                current.setUhd(UhdCapability.images(getWindowManager().getDefaultDisplay()), UhdCapability.video());
+                current.setUhdImages(UhdCapability.images(getWindowManager().getDefaultDisplay()));
                 runOnUiThread(() -> {
                     if (!isDestroyed() && request == generation) openPlayer(current);
                 });

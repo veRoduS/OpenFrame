@@ -184,9 +184,9 @@ export function MediaLibrary({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [shareUpload, setShareUpload] = useState(false);
-  const [videoProfile, setVideoProfile] = useState<
-    'economy' | 'quality' | 'uhd'
-  >('economy');
+  const [videoProfile, setVideoProfile] = useState<'economy' | 'quality'>(
+    'economy',
+  );
   const uploadInput = useRef<HTMLInputElement>(null);
   const filtered = visibleMedia(
     assets.filter(
@@ -439,12 +439,7 @@ export function MediaLibrary({
           <strong>Drop files to upload</strong>
           <span>
             Into {currentFolderName}. Videos upload at{' '}
-            {videoProfile === 'uhd'
-              ? '4K, plus a 1080p copy'
-              : videoProfile === 'quality'
-                ? '1080p'
-                : '720p'}
-            .
+            {videoProfile === 'quality' ? '1080p' : '720p'}.
           </span>
         </div>
       )}
@@ -755,14 +750,11 @@ export function MediaLibrary({
                 aria-label="Video quality"
                 value={videoProfile}
                 onChange={(event) =>
-                  setVideoProfile(
-                    event.target.value as 'economy' | 'quality' | 'uhd',
-                  )
+                  setVideoProfile(event.target.value as 'economy' | 'quality')
                 }
               >
                 <option value="economy">Economy · 720p</option>
                 <option value="quality">Quality · 1080p</option>
-                <option value="uhd">4K · 2160p + 1080p</option>
               </select>
             </label>
 
@@ -905,9 +897,7 @@ export function MediaLibrary({
                     />
                     {(a.kind === 'video' || a.uhd) && (
                       <span className="media-video-badge">
-                        {[a.kind === 'video' && 'VIDEO', a.uhd && '4K']
-                          .filter(Boolean)
-                          .join(' · ')}
+                        {a.kind === 'video' ? 'VIDEO' : '4K'}
                       </span>
                     )}
                   </button>

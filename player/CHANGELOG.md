@@ -6,7 +6,7 @@ remains in that file.
 
 ## [0.15.12] - 2027-01-02
 
-- Players download 4K media copies on 4K-capable screens and fall back to 1080p
+- Players download 4K image copies on 4K-capable screens and fall back to 1080p
 
 ## [0.15.11] - 2026-12-30
 

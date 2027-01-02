@@ -3,9 +3,7 @@
 ## Using videos
 
 In Media, choose **Video quality**, then upload an MP4, MOV, or WebM file. Economy
-fits 720p and Quality fits 1080p, with portrait equivalents. 4K makes the Quality
-copy plus, for sources larger than 1080p, a 4K copy that only [4K slides](4k-slides.md)
-send to capable screens. Both preserve smaller
+fits 720p and Quality fits 1080p, with portrait equivalents. Both preserve smaller
 sources and frame rates below 30 fps. The upload notification separates transfer
 from background processing. Finished videos appear with a poster, duration, and
 optimized file size. Originals are discarded after conversion; keep your source
@@ -41,8 +39,7 @@ Up to four uploads/queued/processing jobs share one conversion worker. FFmpeg us
 two codec threads and one filter thread, with a ten-minute encode timeout. The
 quality setting uses a compression target and a peak-bitrate limit; output size
 is checked independently. A high-motion clip that cannot fit the 25 MiB limit
-must use Economy or be shortened. The 4K copy has its own 96 MiB limit and a
-12 Mbit/s peak. Conversion cannot guarantee identical quality
+must use Economy or be shortened. Conversion cannot guarantee identical quality
 or a particular file size for every source.
 
 Jobs are owned by their uploader, kept in memory for up to one hour (bounded to
@@ -61,7 +58,7 @@ device performance must be measured before claiming support. Playback is local
 and independent on each screen; simultaneous playback is not synchronized.
 
 - Upload videos through `POST /api/videos` (multipart `file`, optional `folderId`,
-  `shareWithSlideId`, and `profile`: `economy`, `quality`, or `uhd`). Return HTTP 202 with
+  `shareWithSlideId`, and `profile`: `economy` or `quality`). Return HTTP 202 with
   `{id, status}`. Poll `GET /api/video-jobs/:id` for `queued`, `processing`, `done`
   (with `asset`), or `error` (with `error`). `DELETE /api/video-jobs/:id` cancels a
   pending job. Jobs belong to their uploader. Image uploads remain `/api/assets`.

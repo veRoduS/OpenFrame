@@ -69,8 +69,7 @@ def uhd_display(root=DRM_ROOT):
 def choose_variants(assets, uhd):
     """Swap in 4K image copies on 4K screens; drop the offer everywhere else.
 
-    Pi boards lack hardware decoding for 4K H.264, so videos always use the
-    standard copy here.
+    Only images have 4K copies; videos and fonts always use the standard file.
     """
     chosen = []
     for asset in assets:

@@ -339,30 +339,26 @@ public class PlayerAgentTest {
                 .put("uhd", new JSONObject().put("filename", UHD).put("url", "/media/" + UHD)
                         .put("sha256", PlayerAgent.sha256(image)).put("bytes", image.length).put("width", 3840).put("height", 2160));
         PlayerAgent player = agent();
-        player.setUhd(true, false);
+        player.setUhdImages(true);
         player.tick();
         JSONObject chosen = new JSONObject(player.snapshot()).getJSONObject("manifest").getJSONArray("assets").getJSONObject(0);
         assertEquals(UHD, chosen.getString("filename"));
         assertEquals(3840, chosen.getInt("width"));
         assertFalse(chosen.has("uhd"));
         assertTrue(new java.io.File(player.media, UHD).isFile());
-        player.setUhd(false, true);
+        player.setUhdImages(false);
         player.tick();
         chosen = new JSONObject(player.snapshot()).getJSONObject("manifest").getJSONArray("assets").getJSONObject(0);
         assertEquals(FILE, chosen.getString("filename"));
     }
 
-    @Test public void fourKVideoNeedsBothAFourKSurfaceAndAFourKDecoder() throws Exception {
-        JSONObject offer = new JSONObject().put("filename", VIDEO).put("url", "/media/" + VIDEO).put("sha256", "1".repeat(64)).put("bytes", 60L * 1024 * 1024);
-        JSONArray offered = new JSONArray().put(new JSONObject().put("kind", "video").put("filename", "cccccccc-cccc-cccc-cccc-cccccccccccc.mp4")
-                .put("url", "/media/cccccccc-cccc-cccc-cccc-cccccccccccc.mp4").put("sha256", "0".repeat(64)).put("uhd", offer));
-        assertEquals("cccccccc-cccc-cccc-cccc-cccccccccccc.mp4", PlayerAgent.chooseVariants(offered, true, false).getJSONObject(0).getString("filename"));
-        JSONObject video = PlayerAgent.chooseVariants(offered, true, true).getJSONObject(0);
+    @Test public void videosAndFontsNeverSwapToAFourKOffer() throws Exception {
+        JSONObject offer = new JSONObject().put("filename", UHD).put("url", "/media/" + UHD).put("sha256", "1".repeat(64));
+        JSONArray offered = new JSONArray().put(new JSONObject().put("kind", "video").put("filename", VIDEO)
+                .put("url", "/media/" + VIDEO).put("sha256", "0".repeat(64)).put("uhd", offer));
+        JSONObject video = PlayerAgent.chooseVariants(offered, true).getJSONObject(0);
         assertEquals(VIDEO, video.getString("filename"));
-        // A 4K video may exceed the standard media limit; an image may not.
-        PlayerAgent.validateAsset(video);
-        JSONObject image = new JSONObject(video.toString()).put("filename", UHD).put("url", "/media/" + UHD);
-        assertThrows(java.io.IOException.class, () -> PlayerAgent.validateAsset(image));
+        assertFalse(video.has("uhd"));
         assertTrue(offered.getJSONObject(0).has("uhd"));
     }
 
